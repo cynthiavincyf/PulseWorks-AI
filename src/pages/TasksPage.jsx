@@ -1,23 +1,33 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Circle, Loader2, RefreshCw } from "lucide-react";
+import { CalendarDays, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { getTasks } from "@/services/mockApi";
+import { Input } from "@/components/ui/input";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+import PageHeader from "@/components/common/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "@/components/common/States";
+import PriorityBadge from "@/components/tasks/PriorityBadge";
+import StatusBadge from "@/components/tasks/StatusBadge";
+import { formatDate } from "@/lib/formatters";
+import { deleteTask, getTasks } from "@/services/taskService";
+
+const filters = ["All", "Pending", "In Progress", "Completed"];
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [query, setQuery] = useState("");
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
-  // Fetches the data and updates the loading and error states
   const loadTasks = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const data = await getTasks();
-      setTasks(data);
+      setTasks(await getTasks());
     } catch (err) {
       setError(
         err.code === "ECONNABORTED"
@@ -33,121 +43,151 @@ export default function TasksPage() {
     loadTasks();
   }, [loadTasks]);
 
-  const completedCount = tasks.filter((t) => t.completed).length;
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tasks.filter(
+      (t) =>
+        (filter === "All" || t.status === filter) &&
+        (!q || `${t.title} ${t.assignedEmployee}`.toLowerCase().includes(q))
+    );
+  }, [tasks, filter, query]);
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteTask(toDelete.id);
+      setTasks((prev) => prev.filter((t) => t.id !== toDelete.id));
+      setToDelete(null);
+    } catch (err) {
+      setToDelete(null);
+      setError(err.message || "Could not delete the task.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const completedCount = tasks.filter((t) => t.status === "Completed").length;
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] px-4 py-8 sm:px-6 lg:px-10">
-      <div className="mx-auto max-w-4xl">
-        <Link
-          to="/dashboard"
-          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[#7B1D20] transition hover:text-[#A13A3D]"
+    <>
+      <PageHeader
+        eyebrow="Workspace / Tasks"
+        title="Task"
+        accent="list."
+        description={
+          !loading && !error && tasks.length > 0
+            ? `${completedCount} of ${tasks.length} tasks completed.`
+            : "All the tasks your team is working on."
+        }
+      >
+        <Button
+          onClick={loadTasks}
+          disabled={loading}
+          variant="outline"
+          className="rounded-none border-[#DED4CB] text-[#7B1D20] hover:bg-[#F0EBE5]"
         >
-          <ArrowLeft size={16} />
-          Back to dashboard
-        </Link>
+          <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
+        <Button asChild className="rounded-none bg-[#7B1D20] text-white hover:bg-[#641619]">
+          <Link to="/tasks/new">
+            <Plus size={16} className="mr-1" /> New task
+          </Link>
+        </Button>
+      </PageHeader>
 
-        {/* Heading */}
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-[#9A7770]">
-              Workspace / Tasks
-            </p>
-            <h1 className="font-serif text-4xl text-[#292323] sm:text-5xl">
-              Task <span className="italic text-[#7B1D20]">list.</span>
-            </h1>
-            <p className="mt-3 text-sm text-[#82756F]">
-              Tasks loaded from the mock API using Axios.
-              {!loading && !error && tasks.length > 0 && (
-                <> {completedCount} of {tasks.length} completed.</>
-              )}
-            </p>
-          </div>
-
-          <Button
-            onClick={loadTasks}
-            disabled={loading}
-            variant="outline"
-            className="border-[#DED4CB] text-[#7B1D20] hover:bg-[#F0EBE5]"
-          >
-            <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
+      {/* Search and filters */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="relative w-full sm:max-w-xs">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9A7770]" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tasks or employees"
+            aria-label="Search tasks"
+            className="h-10 rounded-none border-[#CFC2B9] bg-white pl-9"
+          />
         </div>
 
-        {/* Loading state */}
-        {loading && (
-          <div
-            role="status"
-            className="flex items-center justify-center gap-3 rounded-lg border border-[#DED4CB] bg-white py-16 text-[#776D68]"
-          >
-            <Loader2 className="animate-spin text-[#7B1D20]" size={22} />
-            Loading tasks...
-          </div>
-        )}
-
-        {/* Error state */}
-        {!loading && error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-6 text-center"
-          >
-            <p className="text-sm text-red-800">{error}</p>
-            <Button
-              onClick={loadTasks}
-              className="mt-4 bg-[#7B1D20] text-white hover:bg-[#641619]"
+        <div className="flex flex-wrap gap-2">
+          {filters.map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`border px-3 py-2 text-xs transition ${
+                filter === f
+                  ? "border-[#7B1D20] bg-[#7B1D20] text-white"
+                  : "border-[#CFC2B9] bg-white text-[#443532] hover:border-[#7B1D20]"
+              }`}
             >
-              Try again
-            </Button>
-          </div>
-        )}
-
-        {/* Empty state */}
-        {!loading && !error && tasks.length === 0 && (
-          <p className="rounded-lg border border-[#DED4CB] bg-white py-16 text-center text-[#776D68]">
-            No tasks found.
-          </p>
-        )}
-
-        {/* Data */}
-        {!loading && !error && tasks.length > 0 && (
-          <div className="space-y-3">
-            {tasks.map((task) => (
-              <Card key={task.id} className="border-[#DED4CB] bg-white shadow-sm">
-                <CardContent className="flex items-center gap-4 p-5">
-                  {task.completed ? (
-                    <CheckCircle2 className="shrink-0 text-green-700" size={22} />
-                  ) : (
-                    <Circle className="shrink-0 text-[#C9892B]" size={22} />
-                  )}
-
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-sm font-medium capitalize ${
-                        task.completed ? "text-[#9A8F8A] line-through" : "text-[#292323]"
-                      }`}
-                    >
-                      {task.title}
-                    </p>
-                    <p className="mt-1 text-xs text-[#9A7770]">
-                      Task #{task.id} · Assigned to employee {task.userId}
-                    </p>
-                  </div>
-
-                  <span
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
-                      task.completed
-                        ? "bg-green-100 text-green-800"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {task.completed ? "Completed" : "Pending"}
-                  </span>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+              {f}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+
+      {loading && <LoadingState text="Loading tasks..." />}
+      {!loading && error && <ErrorState message={error} onRetry={loadTasks} />}
+
+      {!loading && !error && tasks.length === 0 && (
+        <EmptyState message="No tasks yet.">
+          <Button asChild className="rounded-none bg-[#7B1D20] text-white hover:bg-[#641619]">
+            <Link to="/tasks/new">Create your first task</Link>
+          </Button>
+        </EmptyState>
+      )}
+
+      {!loading && !error && tasks.length > 0 && visible.length === 0 && (
+        <EmptyState message="No tasks match your search or filter." />
+      )}
+
+      {!loading && !error && visible.length > 0 && (
+        <div className="divide-y divide-[#D5CBC3] border border-[#CFC2B9] bg-[#FAF8F5]">
+          {visible.map((t) => (
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
+              <Link to={`/tasks/${t.id}`} className="group min-w-0 flex-1">
+                <p className="truncate font-serif text-xl tracking-tight transition group-hover:text-[#7B1D20]">
+                  {t.title}
+                </p>
+                <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#746967]">
+                  <span>{t.assignedEmployee}</span>
+                  <span className="flex items-center gap-1">
+                    <CalendarDays size={12} /> {formatDate(t.dueDate)}
+                  </span>
+                </p>
+              </Link>
+
+              <div className="flex items-center gap-3">
+                <PriorityBadge priority={t.priority} />
+                <StatusBadge status={t.status} />
+                <Link
+                  to={`/tasks/${t.id}/edit`}
+                  aria-label={`Edit ${t.title}`}
+                  className="p-2 text-[#7B1D20] hover:bg-[#7B1D20]/10"
+                >
+                  <Pencil size={16} />
+                </Link>
+                <button
+                  onClick={() => setToDelete(t)}
+                  aria-label={`Delete ${t.title}`}
+                  className="p-2 text-[#7B1D20] hover:bg-[#7B1D20]/10"
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        title="Delete this task?"
+        message={toDelete ? `"${toDelete.title}" will be removed. This cannot be undone.` : ""}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setToDelete(null)}
+      />
+    </>
   );
 }

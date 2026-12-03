@@ -13,6 +13,7 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+// Same signature as before, so Login and Register keep working
 export async function api(path, options = {}) {
   try {
     const res = await client.request({

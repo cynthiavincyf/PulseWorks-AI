@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import { mockTasks, setMockTasks } from "@/mocks/tasks";
 
-// Flip to false when the backend is ready
+// Flip to false when the backend is ready. Pages do not change.
 const USE_MOCK = true;
 const delay = (data) => new Promise((res) => setTimeout(() => res(data), 400));
 

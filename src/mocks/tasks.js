@@ -9,4 +9,6 @@ export let mockTasks = [
   { id: 6, title: "Set up activity logs", description: "Log user actions for the audit page.", assignedEmployee: "Employee 3", priority: "Low", dueDate: "2026-11-22", status: "Completed" },
 ];
 
-export const setMockTasks = (tasks) => { mockTasks = tasks; };
+export const setMockTasks = (tasks) => {
+  mockTasks = tasks;
+};
