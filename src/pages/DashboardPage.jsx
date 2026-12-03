@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   ListTodo,
@@ -19,6 +19,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import SystemBanner from "@/components/SystemBanner";
 
 // Sample data: replace with API data when the backend is ready
 const tasks = [
@@ -56,6 +57,13 @@ export default function DashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [filter, setFilter] = useState("All");
 
+  // Logout: remove the token, then go to the login page
+  const navigate = useNavigate();
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    navigate("/login", { replace: true });
+  };
+
   const count = (s) => tasks.filter((t) => t.status === s).length;
   const visible = filter === "All" ? tasks : tasks.filter((t) => t.status === filter);
 
@@ -67,6 +75,12 @@ export default function DashboardPage() {
   ];
 
   const completion = Math.round((count("Completed") / tasks.length) * 100);
+
+  // Highest task count among employees (used so workload bars never pass 100%)
+  const maxWorkload = Math.max(
+    ...employees.map((e) => tasks.filter((t) => t.employee === e).length),
+    1
+  );
 
   return (
     <div className="flex min-h-screen bg-[#F0EBE5] text-[#292323]">
@@ -125,15 +139,21 @@ export default function DashboardPage() {
 
         <div>
           <div className="mb-5 h-px w-full bg-white/20" />
-          <Link to="/login" className="flex items-center gap-3 px-3 py-3 text-sm text-[#F0DCD5] transition hover:bg-white/10">
+          <button
+            onClick={handleLogout}
+            className="flex w-full items-center gap-3 px-3 py-3 text-sm text-[#F0DCD5] transition hover:bg-white/10"
+          >
             <LogOut size={18} />
             Log out
-          </Link>
+          </button>
         </div>
       </aside>
 
       {/* MAIN */}
       <div className="min-w-0 flex-1">
+
+        {/* System status banner */}
+        <SystemBanner simulate />
 
         {/* Top bar */}
         <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-[#D5CBC3] bg-[#F0EBE5]/95 px-5 backdrop-blur-xl md:px-10">
@@ -279,7 +299,7 @@ export default function DashboardPage() {
                             <span className="text-[#746967]">{n} tasks</span>
                           </div>
                           <div className="mt-2 h-1.5 w-full bg-[#DED4CB]">
-                            <div className="h-full bg-[#7B1D20]" style={{ width: `${(n / tasks.length) * 100 * 2}%` }} />
+                            <div className="h-full bg-[#7B1D20]" style={{ width: `${(n / maxWorkload) * 100}%` }} />
                           </div>
                         </div>
                       );

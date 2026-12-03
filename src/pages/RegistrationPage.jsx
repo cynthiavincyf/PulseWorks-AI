@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, ArrowUpRight, Users, Brain, Layers } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import AuthLayout from "@/components/AuthLayout";
+import { api } from "@/lib/api";
 
 const inputClass =
   "h-12 border-[#DED4CB] bg-white text-[#292323] placeholder:text-[#A69A94] focus-visible:ring-[#7B1D20]";
@@ -21,17 +22,39 @@ const eyeClass =
   "absolute right-3 top-1/2 -translate-y-1/2 text-[#887A74] transition hover:text-[#7B1D20]";
 
 export default function RegisterPage() {
+  const navigate = useNavigate();
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+
     if (password !== confirmPassword) return;
-    alert("Registration UI submitted! Backend is not connected yet.");
+
+    setLoading(true);
+    try {
+      const data = await api("/auth/register", {
+        method: "POST",
+        body: { name: fullName.trim(), email: email.trim(), password },
+      });
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const highlights = [
@@ -90,9 +113,13 @@ export default function RegisterPage() {
               <Label htmlFor="fullname" className={labelClass}>Full Name</Label>
               <Input
                 id="fullname"
+                name="name"
                 type="text"
+                autoComplete="name"
                 placeholder="Enter your full name"
                 required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
                 className={inputClass}
               />
             </div>
@@ -102,9 +129,13 @@ export default function RegisterPage() {
               <Label htmlFor="email" className={labelClass}>Email Address</Label>
               <Input
                 id="email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 placeholder="you@example.com"
                 required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className={inputClass}
               />
             </div>
@@ -116,6 +147,7 @@ export default function RegisterPage() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
                   placeholder="Create a password"
                   required
                   minLength={8}
@@ -143,6 +175,7 @@ export default function RegisterPage() {
                 <Input
                   id="confirmPassword"
                   type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
                   placeholder="Confirm your password"
                   required
                   minLength={8}
@@ -172,13 +205,20 @@ export default function RegisterPage() {
               )}
             </div>
 
+            {/* Server error (e.g. email already registered) */}
+            {error && (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            )}
+
             <Button
               type="submit"
-              disabled={mismatch}
+              disabled={mismatch || loading}
               className="h-12 w-full bg-[#7B1D20] text-white transition hover:bg-[#641619]"
             >
-              Create Account
-              <ArrowUpRight size={17} className="ml-2" />
+              {loading ? "Creating account..." : "Create Account"}
+              {!loading && <ArrowUpRight size={17} className="ml-2" />}
             </Button>
           </form>
 

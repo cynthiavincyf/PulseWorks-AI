@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, ArrowUpRight, Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -13,14 +13,36 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import AuthLayout from "@/components/AuthLayout";
+import { api } from "@/lib/api";
 
 export default function LoginPage() {
+  const navigate = useNavigate();
+
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    alert("Login UI submitted! Backend authentication is not connected yet.");
+    setError("");
+    setLoading(true);
+
+    try {
+      const data = await api("/auth/login", {
+        method: "POST",
+        body: { email: email.trim(), password },
+      });
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -73,9 +95,13 @@ export default function LoginPage() {
               </Label>
               <Input
                 id="email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 placeholder="you@example.com"
                 required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="h-12 border-[#DED4CB] bg-white text-[#292323] placeholder:text-[#A69A94] focus-visible:ring-[#7B1D20]"
               />
             </div>
@@ -89,9 +115,13 @@ export default function LoginPage() {
               <div className="relative">
                 <Input
                   id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   placeholder="Enter your password"
                   required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   className="h-12 border-[#DED4CB] bg-white pr-12 text-[#292323] placeholder:text-[#A69A94] focus-visible:ring-[#7B1D20]"
                 />
                 <button
@@ -125,12 +155,20 @@ export default function LoginPage() {
               </Link>
             </div>
 
+            {/* Server error (e.g. incorrect email or password) */}
+            {error && (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            )}
+
             <Button
               type="submit"
+              disabled={loading}
               className="h-12 w-full bg-[#7B1D20] text-white transition hover:bg-[#641619]"
             >
-              Sign In
-              <ArrowUpRight size={17} className="ml-2" />
+              {loading ? "Signing in..." : "Sign In"}
+              {!loading && <ArrowUpRight size={17} className="ml-2" />}
             </Button>
           </form>
 

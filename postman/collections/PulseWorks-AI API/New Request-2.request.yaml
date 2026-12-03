@@ -1,0 +1,8 @@
+$kind: http-request
+name: New Request
+url: http://localhost:5000/api/auth/logi
+method: POST
+body:
+  type: json
+  content: '{ "email": "test@test.com", "password": "password123" }'
+order: 3000
