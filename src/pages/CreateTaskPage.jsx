@@ -7,6 +7,14 @@ import { createTask } from "@/services/taskService";
 export default function CreateTaskPage() {
   const navigate = useNavigate();
 
+  // Saves the task to the backend (MongoDB) and logs the data
+  const handleSubmit = async (data) => {
+    console.log("Task Submitted:", data);
+    const saved = await createTask(data);
+    console.log("Task Created Successfully:", saved);
+    return saved;
+  };
+
   return (
     <>
       <PageHeader
@@ -17,7 +25,7 @@ export default function CreateTaskPage() {
       />
       <TaskForm
         mode="create"
-        onSubmit={createTask}
+        onSubmit={handleSubmit}
         onDone={() => navigate("/tasks")}
         onCancel={() => navigate("/tasks")}
       />

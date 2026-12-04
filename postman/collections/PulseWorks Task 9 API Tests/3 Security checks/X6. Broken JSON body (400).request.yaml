@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: '{ "email": '
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 400', () => pm.response.to.have.status(400));
+      pm.test('Message mentions: Invalid JSON', () => pm.expect(pm.response.json().message).to.include("Invalid JSON"));
+    language: text/javascript
+order: 6000

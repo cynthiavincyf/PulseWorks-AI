@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/users"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 200', () => pm.response.to.have.status(200));
+      const j = pm.response.json();
+      pm.test('Returns an array', () => pm.expect(j).to.be.an('array'));
+      pm.test('No user has a password field', () => pm.expect(j.every(u => !('password' in u))).to.be.true);
+    language: text/javascript
+order: 6000

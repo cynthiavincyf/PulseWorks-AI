@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/users"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Second User",
+      "email": "{{newEmail}}",
+      "password": "password123"
+    }
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('newEmail', 'second' + Date.now() + '@test.com');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      const j = pm.response.json();
+      pm.collectionVariables.set('otherId', j._id);
+      pm.test('Password is not exposed', () => pm.expect(JSON.stringify(pm.response.json())).to.not.include('password'));
+      pm.test('Role defaults to user', () => pm.expect(j.role).to.eql('user'));
+    language: text/javascript
+order: 1000

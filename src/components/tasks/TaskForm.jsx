@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -7,10 +7,8 @@ import { Check, Sparkles, CalendarDays, ArrowUpRight, Loader2 } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { employees as employeeNames } from "@/mocks/tasks"; // later: load from employeeService
+import { getEmployees } from "@/services/taskService";
 import { initialsOf, formatDate, daysLeft } from "@/lib/formatters";
-
-const employees = employeeNames.map((value) => ({ value, initials: initialsOf(value) }));
 
 const priorities = [
   { value: "Low", dot: "bg-[#A69B93]" },
@@ -21,6 +19,8 @@ const priorities = [
 const statuses = ["Pending", "In Progress", "Completed"];
 
 const progressByStatus = { Pending: 12, "In Progress": 55, Completed: 100 };
+
+const isObjectId = (v) => /^[a-f\d]{24}$/i.test(v);
 
 // Treats an unselected radio group (null/undefined) as an empty string,
 // then checks the value is one of the allowed options.
@@ -47,7 +47,11 @@ const buildSchema = (mode) =>
       .min(1, "Description is required")
       .max(500, "Description must be 500 characters or fewer"),
 
-    assignedEmployee: choice(employees.map((e) => e.value), "Please select an employee"),
+    // Employees come from the database, so we check for a valid user ID
+    assignedEmployee: z.preprocess(
+      (v) => v ?? "",
+      z.string().min(1, "Please select an employee").refine(isObjectId, "Please select an employee")
+    ),
 
     priority: choice(
       priorities.map((p) => p.value),
@@ -80,6 +84,9 @@ const buildSchema = (mode) =>
 export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCancel }) {
   const [filed, setFiled] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [employees, setEmployees] = useState([]);
+  const [employeesLoading, setEmployeesLoading] = useState(true);
+  const [employeesError, setEmployeesError] = useState("");
   const schema = useMemo(() => buildSchema(mode), [mode]);
 
   const {
@@ -93,12 +100,33 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
     defaultValues: {
       taskTitle: task?.title ?? "",
       description: task?.description ?? "",
-      assignedEmployee: task?.assignedEmployee ?? "",
+      assignedEmployee: task?.assignedEmployeeId ?? "",
       priority: task?.priority ?? "",
       dueDate: task?.dueDate ?? "",
       taskStatus: task?.status ?? "Pending",
     },
   });
+
+  // Load the employees (users) from the database
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const users = await getEmployees();
+        if (cancelled) return;
+        setEmployees(
+          users.map((u) => ({ value: u.id, name: u.name, initials: initialsOf(u.name) }))
+        );
+      } catch (err) {
+        if (!cancelled) setEmployeesError(err.message || "Could not load employees.");
+      } finally {
+        if (!cancelled) setEmployeesLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const values = watch();
   const progress = progressByStatus[values.taskStatus] ?? 12;
@@ -110,7 +138,7 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
       await onSubmit({
         title: data.taskTitle,
         description: data.description,
-        assignedEmployee: data.assignedEmployee,
+        assignedEmployeeId: data.assignedEmployee, // the user's database ID
         priority: data.priority,
         dueDate: data.dueDate,
         status: data.taskStatus,
@@ -203,7 +231,7 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
                   </div>
                   <div>
                     <p className="text-[9px] uppercase tracking-[0.18em] text-[#9A7770]">Assigned to</p>
-                    <p className="text-xs font-medium">{employee ? employee.value : "Unassigned"}</p>
+                    <p className="text-xs font-medium">{employee ? employee.name : "Unassigned"}</p>
                   </div>
                 </div>
 
@@ -277,22 +305,43 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
           {errors.description && <p className={errorClass}>{errors.description.message}</p>}
         </div>
 
-        {/* 03 ASSIGNED EMPLOYEE */}
+        {/* 03 ASSIGNED EMPLOYEE (loaded from the database) */}
         <div className="space-y-3 sm:col-span-2">
           <Label className={labelClass}>03 / Assigned employee</Label>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {employees.map((emp) => (
-              <label key={emp.value} className="relative">
-                <input type="radio" value={emp.value} className="peer sr-only" {...register("assignedEmployee")} />
-                <span className={`${chipBase} justify-start`}>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold">
-                    {emp.initials}
+
+          {employeesLoading && (
+            <p className="flex items-center gap-2 text-sm text-[#776D68]">
+              <Loader2 size={16} className="animate-spin text-[#7B1D20]" />
+              Loading employees...
+            </p>
+          )}
+
+          {!employeesLoading && employeesError && (
+            <p role="alert" className="text-sm text-red-700">
+              Could not load employees: {employeesError}
+            </p>
+          )}
+
+          {!employeesLoading && !employeesError && employees.length === 0 && (
+            <p className="text-sm text-[#776D68]">No employees found. Register a user first.</p>
+          )}
+
+          {employees.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {employees.map((emp) => (
+                <label key={emp.value} className="relative">
+                  <input type="radio" value={emp.value} className="peer sr-only" {...register("assignedEmployee")} />
+                  <span className={`${chipBase} justify-start`}>
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold">
+                      {emp.initials}
+                    </span>
+                    <span className="truncate">{emp.name}</span>
                   </span>
-                  {emp.value}
-                </span>
-              </label>
-            ))}
-          </div>
+                </label>
+              ))}
+            </div>
+          )}
+
           {errors.assignedEmployee && <p className={errorClass}>{errors.assignedEmployee.message}</p>}
         </div>
 

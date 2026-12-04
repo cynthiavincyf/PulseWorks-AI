@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/users/123"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 400', () => pm.response.to.have.status(400));
+      pm.test('Message mentions: Invalid', () => pm.expect(pm.response.json().message).to.include("Invalid"));
+    language: text/javascript
+order: 8000

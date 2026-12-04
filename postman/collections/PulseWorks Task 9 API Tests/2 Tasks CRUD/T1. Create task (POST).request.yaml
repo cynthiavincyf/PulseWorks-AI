@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/tasks"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "title": "Design landing page",
+      "description": "Finish the hero and features sections",
+      "assignedTo": "{{myId}}",
+      "priority": "High",
+      "dueDate": "2026-12-20",
+      "status": "Pending"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 201', () => pm.response.to.have.status(201));
+      const j = pm.response.json();
+      pm.collectionVariables.set('taskId', j._id);
+      pm.test('Assigned user is populated', () => pm.expect(j.assignedTo.name).to.be.a('string'));
+      pm.test('Status stored', () => pm.expect(j.status).to.eql('Pending'));
+    language: text/javascript
+order: 1000

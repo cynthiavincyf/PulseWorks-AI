@@ -1,45 +1,62 @@
 import { api } from "@/lib/api";
-import { mockTasks, setMockTasks } from "@/mocks/tasks";
 
-// Flip to false when the backend is ready. Pages do not change.
-const USE_MOCK = true;
-const delay = (data) => new Promise((res) => setTimeout(() => res(data), 400));
+// The pages use mock data when this is true. false = real backend (MongoDB).
+// The pages do not change either way.
+const USE_MOCK = false;
+
+const isObjectId = (v) => typeof v === "string" && /^[a-f\d]{24}$/i.test(v);
+
+// Backend task  ->  the shape the pages already expect
+const toUI = (t) => ({
+  id: t._id,
+  title: t.title,
+  description: t.description,
+  assignedEmployee: t.assignedTo?.name ?? "Unassigned",
+  assignedEmployeeId: t.assignedTo?._id ?? (isObjectId(t.assignedTo) ? t.assignedTo : ""),
+  priority: t.priority,
+  dueDate: t.dueDate ? String(t.dueDate).slice(0, 10) : "",
+  status: t.status,
+  createdAt: t.createdAt,
+  updatedAt: t.updatedAt,
+});
+
+// Form values  ->  what the backend accepts
+const toBody = (u = {}) => {
+  const body = {};
+  if (u.title !== undefined) body.title = u.title;
+  if (u.description !== undefined) body.description = u.description;
+  if (u.priority !== undefined) body.priority = u.priority;
+  if (u.dueDate !== undefined) body.dueDate = u.dueDate;
+  if (u.status !== undefined) body.status = u.status;
+
+  // The backend needs a real user ID. Names like "Employee 1" are skipped.
+  const assignee = u.assignedEmployeeId ?? u.assignedTo ?? u.assignedEmployee;
+  if (isObjectId(assignee)) body.assignedTo = assignee;
+  return body;
+};
+
+// ---------- Tasks ----------
 
 export const getTasks = async () => {
-  if (USE_MOCK) return delay([...mockTasks]);
-  return api("/tasks");
+  const tasks = await api("/tasks");
+  return tasks.map(toUI);
 };
 
-export const getTaskById = async (id) => {
-  if (USE_MOCK) {
-    const task = mockTasks.find((t) => t.id === Number(id));
-    if (!task) throw new Error("Task not found.");
-    return delay({ ...task });
-  }
-  return api(`/tasks/${id}`);
+export const getTaskById = async (id) => toUI(await api(`/tasks/${id}`));
+
+export const createTask = async (task) =>
+  toUI(await api("/tasks", { method: "POST", body: toBody(task) }));
+
+export const updateTask = async (id, updates) =>
+  toUI(await api(`/tasks/${id}`, { method: "PUT", body: toBody(updates) }));
+
+export const deleteTask = async (id) => api(`/tasks/${id}`, { method: "DELETE" });
+
+// ---------- Employees (users from the database) ----------
+
+export const getEmployees = async () => {
+  const users = await api("/users");
+  return users.map((u) => ({ id: u._id, name: u.name, email: u.email }));
 };
 
-export const createTask = async (task) => {
-  if (USE_MOCK) {
-    const newTask = { ...task, id: Date.now(), status: task.status || "Pending" };
-    setMockTasks([newTask, ...mockTasks]);
-    return delay(newTask);
-  }
-  return api("/tasks", { method: "POST", body: task });
-};
-
-export const updateTask = async (id, updates) => {
-  if (USE_MOCK) {
-    setMockTasks(mockTasks.map((t) => (t.id === Number(id) ? { ...t, ...updates } : t)));
-    return delay({ id: Number(id), ...updates });
-  }
-  return api(`/tasks/${id}`, { method: "PUT", body: updates });
-};
-
-export const deleteTask = async (id) => {
-  if (USE_MOCK) {
-    setMockTasks(mockTasks.filter((t) => t.id !== Number(id)));
-    return delay({ success: true });
-  }
-  return api(`/tasks/${id}`, { method: "DELETE" });
-};
+export { USE_MOCK };

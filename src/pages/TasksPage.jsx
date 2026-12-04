@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { CalendarDays, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,11 +88,6 @@ export default function TasksPage() {
         >
           <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
           Refresh
-        </Button>
-        <Button asChild className="rounded-none bg-[#7B1D20] text-white hover:bg-[#641619]">
-          <Link to="/tasks/new">
-            <Plus size={16} className="mr-1" /> New task
-          </Link>
         </Button>
       </PageHeader>
 
