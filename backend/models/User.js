@@ -31,6 +31,11 @@ const userSchema = new mongoose.Schema(
       enum: { values: ROLES, message: "Invalid role" },
       default: "user",
     },
+    // Set only by the profile image upload API (not by PUT /api/users/:id)
+    profileImage: {
+      url: { type: String },
+      publicId: { type: String },
+    },
   },
   { timestamps: true }
 );

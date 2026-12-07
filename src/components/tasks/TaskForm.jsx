@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check, Sparkles, CalendarDays, ArrowUpRight, Loader2 } from "lucide-react";
+import { Check, Sparkles, CalendarDays, ArrowUpRight, ImagePlus, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getEmployees } from "@/services/taskService";
 import { initialsOf, formatDate, daysLeft } from "@/lib/formatters";
 
 const priorities = [
@@ -20,7 +19,10 @@ const statuses = ["Pending", "In Progress", "Completed"];
 
 const progressByStatus = { Pending: 12, "In Progress": 55, Completed: 100 };
 
-const isObjectId = (v) => /^[a-f\d]{24}$/i.test(v);
+// Same limits as the backend (the backend checks them again)
+const MAX_IMAGES = 5;
+const MAX_IMAGE_SIZE = 2 * 1024 * 1024; // 2 MB
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 // Treats an unselected radio group (null/undefined) as an empty string,
 // then checks the value is one of the allowed options.
@@ -32,7 +34,7 @@ const choice = (options, message) =>
 
 // "Due date cannot be in the past" only applies when creating a task,
 // so older tasks can still be edited.
-const buildSchema = (mode) =>
+const buildSchema = (mode, employeeIds) =>
   z.object({
     taskTitle: z
       .string()
@@ -47,11 +49,7 @@ const buildSchema = (mode) =>
       .min(1, "Description is required")
       .max(500, "Description must be 500 characters or fewer"),
 
-    // Employees come from the database, so we check for a valid user ID
-    assignedEmployee: z.preprocess(
-      (v) => v ?? "",
-      z.string().min(1, "Please select an employee").refine(isObjectId, "Please select an employee")
-    ),
+    assignedTo: choice(employeeIds, "Please select an employee"),
 
     priority: choice(
       priorities.map((p) => p.value),
@@ -77,17 +75,24 @@ const buildSchema = (mode) =>
  * Props:
  *  - mode:     "create" | "edit"
  *  - task:     existing task (edit mode)
- *  - onSubmit: async (taskData) => void   (call your service here, throw on error)
+ *  - onSubmit: async (taskData, imageFiles) => void   (call your service here, throw on error)
  *  - onDone:   called after a successful save (navigate away here)
  *  - onCancel: optional, shows a Cancel button
  */
-export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCancel }) {
+export default function TaskForm({ mode = "create", task, employees = [], onSubmit, onDone, onCancel }) {
   const [filed, setFiled] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [employees, setEmployees] = useState([]);
-  const [employeesLoading, setEmployeesLoading] = useState(true);
-  const [employeesError, setEmployeesError] = useState("");
-  const schema = useMemo(() => buildSchema(mode), [mode]);
+  const [files, setFiles] = useState([]); // images picked for a new task
+  const [imageError, setImageError] = useState("");
+  const fileInputRef = useRef(null);
+  const employeeOptions = useMemo(
+    () => employees.map((u) => ({ value: u._id, label: u.name, initials: initialsOf(u.name) })),
+    [employees]
+  );
+  const schema = useMemo(
+    () => buildSchema(mode, employeeOptions.map((e) => e.value)),
+    [mode, employeeOptions]
+  );
 
   const {
     register,
@@ -100,37 +105,50 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
     defaultValues: {
       taskTitle: task?.title ?? "",
       description: task?.description ?? "",
-      assignedEmployee: task?.assignedEmployeeId ?? "",
+      assignedTo: task?.assignedTo ?? "",
       priority: task?.priority ?? "",
       dueDate: task?.dueDate ?? "",
       taskStatus: task?.status ?? "Pending",
     },
   });
 
-  // Load the employees (users) from the database
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const users = await getEmployees();
-        if (cancelled) return;
-        setEmployees(
-          users.map((u) => ({ value: u.id, name: u.name, initials: initialsOf(u.name) }))
-        );
-      } catch (err) {
-        if (!cancelled) setEmployeesError(err.message || "Could not load employees.");
-      } finally {
-        if (!cancelled) setEmployeesLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const values = watch();
+
+  // Small previews of the picked images
+  const previews = useMemo(
+    () => files.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
+    [files]
+  );
+  useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews]);
+
+  const handleFiles = (e) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = ""; // lets you pick the same file again later
+
+    let error = "";
+    const accepted = [];
+    for (const file of picked) {
+      if (!IMAGE_TYPES.includes(file.type)) {
+        error ||= `${file.name}: only JPG, PNG and WEBP images are allowed.`;
+      } else if (file.size > MAX_IMAGE_SIZE) {
+        error ||= `${file.name}: the image is larger than 2 MB.`;
+      } else {
+        accepted.push(file);
+      }
+    }
+
+    const next = [...files, ...accepted];
+    if (next.length > MAX_IMAGES) error ||= `You can add at most ${MAX_IMAGES} images.`;
+    setFiles(next.slice(0, MAX_IMAGES));
+    setImageError(error);
+  };
+
+  const removeFile = (index) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setImageError("");
+  };
   const progress = progressByStatus[values.taskStatus] ?? 12;
-  const employee = employees.find((e) => e.value === values.assignedEmployee);
+  const employee = employeeOptions.find((e) => e.value === values.assignedTo);
 
   const submit = async (data) => {
     setSubmitError("");
@@ -138,11 +156,11 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
       await onSubmit({
         title: data.taskTitle,
         description: data.description,
-        assignedEmployeeId: data.assignedEmployee, // the user's database ID
+        assignedTo: data.assignedTo,
         priority: data.priority,
         dueDate: data.dueDate,
         status: data.taskStatus,
-      });
+      }, files);
       setFiled(true);
       setTimeout(() => onDone?.(), 900);
     } catch (err) {
@@ -231,7 +249,7 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
                   </div>
                   <div>
                     <p className="text-[9px] uppercase tracking-[0.18em] text-[#9A7770]">Assigned to</p>
-                    <p className="text-xs font-medium">{employee ? employee.name : "Unassigned"}</p>
+                    <p className="text-xs font-medium">{employee ? employee.label : "Unassigned"}</p>
                   </div>
                 </div>
 
@@ -305,44 +323,26 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
           {errors.description && <p className={errorClass}>{errors.description.message}</p>}
         </div>
 
-        {/* 03 ASSIGNED EMPLOYEE (loaded from the database) */}
+        {/* 03 ASSIGNED EMPLOYEE */}
         <div className="space-y-3 sm:col-span-2">
           <Label className={labelClass}>03 / Assigned employee</Label>
-
-          {employeesLoading && (
-            <p className="flex items-center gap-2 text-sm text-[#776D68]">
-              <Loader2 size={16} className="animate-spin text-[#7B1D20]" />
-              Loading employees...
-            </p>
-          )}
-
-          {!employeesLoading && employeesError && (
-            <p role="alert" className="text-sm text-red-700">
-              Could not load employees: {employeesError}
-            </p>
-          )}
-
-          {!employeesLoading && !employeesError && employees.length === 0 && (
-            <p className="text-sm text-[#776D68]">No employees found. Register a user first.</p>
-          )}
-
-          {employees.length > 0 && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {employees.map((emp) => (
-                <label key={emp.value} className="relative">
-                  <input type="radio" value={emp.value} className="peer sr-only" {...register("assignedEmployee")} />
-                  <span className={`${chipBase} justify-start`}>
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold">
-                      {emp.initials}
-                    </span>
-                    <span className="truncate">{emp.name}</span>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {employeeOptions.map((emp) => (
+              <label key={emp.value} className="relative">
+                <input type="radio" value={emp.value} className="peer sr-only" {...register("assignedTo")} />
+                <span className={`${chipBase} justify-start`}>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold">
+                    {emp.initials}
                   </span>
-                </label>
-              ))}
-            </div>
+                  {emp.label}
+                </span>
+              </label>
+            ))}
+          </div>
+          {employeeOptions.length === 0 && (
+            <p className="text-sm text-[#746967]">No users found. Add a user first.</p>
           )}
-
-          {errors.assignedEmployee && <p className={errorClass}>{errors.assignedEmployee.message}</p>}
+          {errors.assignedTo && <p className={errorClass}>{errors.assignedTo.message}</p>}
         </div>
 
         {/* 04 PRIORITY */}
@@ -385,6 +385,51 @@ export default function TaskForm({ mode = "create", task, onSubmit, onDone, onCa
           </div>
           {errors.taskStatus && <p className={errorClass}>{errors.taskStatus.message}</p>}
         </div>
+
+        {/* 07 IMAGES (new tasks only) */}
+        {mode === "create" && (
+          <div className="space-y-3 sm:col-span-2">
+            <Label className={labelClass}>07 / Images (optional)</Label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp"
+              multiple
+              onChange={handleFiles}
+              className="hidden"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={files.length >= MAX_IMAGES}
+              className="h-12 rounded-md border-[#DED4CB] text-[#7B1D20]"
+            >
+              <ImagePlus size={16} className="mr-2" />
+              Add images ({files.length}/{MAX_IMAGES})
+            </Button>
+            <p className="text-xs text-[#9A7770]">JPG, PNG or WEBP, up to 2 MB each, maximum 5 images.</p>
+            {imageError && <p className={errorClass}>{imageError}</p>}
+
+            {previews.length > 0 && (
+              <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                {previews.map((p, i) => (
+                  <li key={p.url} className="relative aspect-square overflow-hidden border border-[#DED4CB] bg-white">
+                    <img src={p.url} alt={p.name} className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeFile(i)}
+                      aria-label={`Remove ${p.name}`}
+                      className="absolute right-1 top-1 bg-black/60 p-1 text-white hover:bg-black/80"
+                    >
+                      <X size={12} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         {submitError && (
           <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-800 sm:col-span-2">

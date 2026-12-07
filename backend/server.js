@@ -9,6 +9,7 @@ import authRoutes from "./routes/auth.js";
 import employeeRoutes from "./routes/employeeRoutes.js";
 import taskRoutes from "./routes/taskRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import profileRoutes from "./routes/profileRoutes.js";
 
 const app = express();
 
@@ -24,7 +25,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/users", userRoutes);
-
+app.use("/api/profile", profileRoutes);
 // 3. Errors last
 app.use(notFound);                          // after ALL routes
 app.use(errorHandler);                      // very last

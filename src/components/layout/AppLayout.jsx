@@ -18,16 +18,18 @@ const nav = [
   { label: "Dashboard", icon: LayoutDashboard, to: "/dashboard", match: (p) => p === "/dashboard" },
   { label: "Tasks", icon: ListTodo, to: "/tasks", match: (p) => p.startsWith("/tasks") && p !== "/tasks/new" },
   { label: "Create Task", icon: Plus, to: "/tasks/new", match: (p) => p === "/tasks/new" },
-  { label: "Team", icon: Users, to: "/employees", match: (p) => p.startsWith("/employees") },
+  { label: "Team", icon: Users, to: "/users", match: (p) => p.startsWith("/users") },
 ];
 
 function breadcrumb(p) {
   if (p === "/dashboard") return "Dashboard";
   if (p === "/tasks") return "Tasks";
   if (p === "/tasks/new") return "Tasks / New";
+  if (p === "/users") return "Team";
+  if (p === "/users/new") return "Team / New user";
+  if (p.startsWith("/users/")) return "Team / Edit user";
   if (p.endsWith("/edit")) return "Tasks / Edit";
   if (p.startsWith("/tasks/")) return "Tasks / Details";
-  if (p.startsWith("/employees")) return "Team";
   return "";
 }
 

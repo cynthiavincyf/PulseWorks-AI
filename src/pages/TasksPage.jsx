@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { CalendarDays, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,11 +29,7 @@ export default function TasksPage() {
     try {
       setTasks(await getTasks());
     } catch (err) {
-      setError(
-        err.code === "ECONNABORTED"
-          ? "The request timed out. Please try again."
-          : "Could not load tasks. Check your connection and try again."
-      );
+      setError(err.message || "Could not load tasks.");
     } finally {
       setLoading(false);
     }
@@ -48,7 +44,7 @@ export default function TasksPage() {
     return tasks.filter(
       (t) =>
         (filter === "All" || t.status === filter) &&
-        (!q || `${t.title} ${t.assignedEmployee}`.toLowerCase().includes(q))
+        (!q || `${t.title} ${t.assignedName}`.toLowerCase().includes(q))
     );
   }, [tasks, filter, query]);
 
@@ -88,6 +84,11 @@ export default function TasksPage() {
         >
           <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
           Refresh
+        </Button>
+        <Button asChild className="rounded-none bg-[#7B1D20] text-white hover:bg-[#641619]">
+          <Link to="/tasks/new">
+            <Plus size={16} className="mr-1" /> New task
+          </Link>
         </Button>
       </PageHeader>
 
@@ -145,7 +146,7 @@ export default function TasksPage() {
                   {t.title}
                 </p>
                 <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#746967]">
-                  <span>{t.assignedEmployee}</span>
+                  <span>{t.assignedName}</span>
                   <span className="flex items-center gap-1">
                     <CalendarDays size={12} /> {formatDate(t.dueDate)}
                   </span>

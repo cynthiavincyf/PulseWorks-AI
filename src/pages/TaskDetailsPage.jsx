@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Pencil, Trash2, User } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, CalendarDays, Pencil, Trash2, User, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -8,18 +8,24 @@ import { ErrorState, LoadingState } from "@/components/common/States";
 import PriorityBadge from "@/components/tasks/PriorityBadge";
 import StatusBadge from "@/components/tasks/StatusBadge";
 import { daysLeft, formatDate, initialsOf } from "@/lib/formatters";
-import { deleteTask, getTaskById } from "@/services/taskService";
+import { deleteTask, getTaskById, removeTaskImage } from "@/services/taskService";
 
 const progressByStatus = { Pending: 12, "In Progress": 55, Completed: 100 };
 
 export default function TaskDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = location.state?.notice; // set by Create Task if the images failed to upload
+
   const [task, setTask] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [imageToRemove, setImageToRemove] = useState(null);
+  const [removingImage, setRemovingImage] = useState(false);
+  const [imageError, setImageError] = useState("");
 
   const loadTask = useCallback(async () => {
     setLoading(true);
@@ -49,6 +55,20 @@ export default function TaskDetailsPage() {
     }
   };
 
+  const handleRemoveImage = async () => {
+    setRemovingImage(true);
+    setImageError("");
+    try {
+      setTask(await removeTaskImage(id, imageToRemove.id));
+      setImageToRemove(null);
+    } catch (err) {
+      setImageToRemove(null);
+      setImageError(err.message || "Could not delete the image.");
+    } finally {
+      setRemovingImage(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl">
       <Link
@@ -58,6 +78,12 @@ export default function TaskDetailsPage() {
         <ArrowLeft size={16} />
         Back to tasks
       </Link>
+
+      {notice && (
+        <p role="alert" className="mb-6 border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {notice}
+        </p>
+      )}
 
       {loading && <LoadingState text="Loading task..." />}
       {!loading && error && <ErrorState message={error} onRetry={loadTask} />}
@@ -84,11 +110,11 @@ export default function TaskDetailsPage() {
           <div className="grid gap-px border-t border-[#CFC2B9] bg-[#CFC2B9] sm:grid-cols-2">
             <div className="flex items-center gap-4 bg-[#FAF8F5] p-6">
               <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#7B1D20] text-xs font-semibold text-white">
-                {initialsOf(task.assignedEmployee) || <User size={16} />}
+                {initialsOf(task.assignedName) || <User size={16} />}
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-[0.2em] text-[#9A7770]">Assigned to</p>
-                <p className="mt-1 text-sm font-medium">{task.assignedEmployee}</p>
+                <p className="mt-1 text-sm font-medium">{task.assignedName}</p>
               </div>
             </div>
 
@@ -107,6 +133,42 @@ export default function TaskDetailsPage() {
               </div>
             </div>
           </div>
+
+          {/* IMAGES */}
+          {task.images.length > 0 && (
+            <div className="border-t border-[#CFC2B9] p-6 sm:p-8">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#9A7770]">
+                Images ({task.images.length})
+              </p>
+
+              {imageError && (
+                <p role="alert" className="mt-4 border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  {imageError}
+                </p>
+              )}
+
+              <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+                {task.images.map((img, i) => (
+                  <li key={img.id} className="relative aspect-square overflow-hidden border border-[#DED4CB] bg-white">
+                    <a href={img.url} target="_blank" rel="noreferrer" className="block h-full w-full">
+                      <img
+                        src={img.url}
+                        alt={`${task.title}, image ${i + 1}`}
+                        className="h-full w-full object-cover transition hover:scale-105"
+                      />
+                    </a>
+                    <button
+                      onClick={() => setImageToRemove(img)}
+                      aria-label={`Delete image ${i + 1}`}
+                      className="absolute right-1 top-1 bg-black/60 p-1 text-white hover:bg-black/80"
+                    >
+                      <X size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="border-t border-[#CFC2B9] p-6 sm:p-8">
             <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#746967]">
@@ -145,6 +207,15 @@ export default function TaskDetailsPage() {
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(imageToRemove)}
+        title="Delete this image?"
+        message="The image will be removed from this task and from Cloudinary."
+        loading={removingImage}
+        onConfirm={handleRemoveImage}
+        onCancel={() => setImageToRemove(null)}
       />
     </div>
   );

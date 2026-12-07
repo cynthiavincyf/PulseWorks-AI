@@ -4,11 +4,13 @@ import { useNavigate, useParams } from "react-router-dom";
 import PageHeader from "@/components/common/PageHeader";
 import { ErrorState, LoadingState } from "@/components/common/States";
 import TaskForm from "@/components/tasks/TaskForm";
+import useUsers from "@/hooks/useUsers";
 import { getTaskById, updateTask } from "@/services/taskService";
 
 export default function EditTaskPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { users, loading: usersLoading, error: usersError, reload } = useUsers();
   const [task, setTask] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -29,6 +31,11 @@ export default function EditTaskPage() {
     loadTask();
   }, [loadTask]);
 
+  const retry = () => {
+    if (error) loadTask();
+    if (usersError) reload();
+  };
+
   return (
     <>
       <PageHeader
@@ -37,13 +44,16 @@ export default function EditTaskPage() {
         accent="task."
         description="Update the details and save your changes."
       />
-      {loading && <LoadingState text="Loading task..." />}
-      {!loading && error && <ErrorState message={error} onRetry={loadTask} />}
-      {!loading && !error && task && (
+      {(loading || usersLoading) && <LoadingState text="Loading task..." />}
+      {!loading && !usersLoading && (error || usersError) && (
+        <ErrorState message={error || usersError} onRetry={retry} />
+      )}
+      {!loading && !usersLoading && !error && !usersError && task && (
         <TaskForm
           key={task.id}
           mode="edit"
           task={task}
+          employees={users}
           onSubmit={(data) => updateTask(id, data)}
           onDone={() => navigate(`/tasks/${id}`)}
           onCancel={() => navigate(`/tasks/${id}`)}

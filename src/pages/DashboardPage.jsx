@@ -15,51 +15,33 @@ import { ErrorState, LoadingState } from "@/components/common/States";
 import PriorityBadge from "@/components/tasks/PriorityBadge";
 import StatusBadge from "@/components/tasks/StatusBadge";
 import { formatDate, initialsOf } from "@/lib/formatters";
-import { getEmployees, getTasks } from "@/services/taskService";
+import useUsers from "@/hooks/useUsers";
+import { getTasks } from "@/services/taskService";
 
 const filters = ["All", "Pending", "In Progress", "Completed"];
 
-// First name of the logged-in user (saved in the browser at login)
-const getFirstName = () => {
-  try {
-    const user = JSON.parse(localStorage.getItem("user") || "{}");
-    return (user.name || "").split(" ")[0];
-  } catch {
-    return "";
-  }
-};
-
 export default function DashboardPage() {
   const [tasks, setTasks] = useState([]);
-  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("All");
+  const { users } = useUsers();
 
-  const loadData = useCallback(async () => {
+  const loadTasks = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [taskList, people] = await Promise.all([
-        getTasks(),
-        getEmployees().catch(() => []), // the dashboard still works if this fails
-      ]);
-      setTasks(taskList);
-      setEmployees(people);
+      setTasks(await getTasks());
     } catch (err) {
-      setError(
-        err.code === "ECONNABORTED"
-          ? "The request timed out. Please try again."
-          : "Could not load tasks. Check your connection and try again."
-      );
+      setError(err.message || "Could not load tasks.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadTasks();
+  }, [loadTasks]);
 
   const count = (s) => tasks.filter((t) => t.status === s).length;
   const visible = filter === "All" ? tasks : tasks.filter((t) => t.status === filter);
@@ -73,23 +55,17 @@ export default function DashboardPage() {
 
   const completion = tasks.length ? Math.round((count("Completed") / tasks.length) * 100) : 0;
 
-  // Tasks per employee (matched by user ID), busiest first, top 6
-  const workload = employees
-    .map((e) => ({
-      id: e.id,
-      name: e.name,
-      n: tasks.filter((t) => t.assignedEmployeeId === e.id).length,
-    }))
-    .sort((a, b) => b.n - a.n)
-    .slice(0, 6);
+  const workload = users.map((u) => ({
+    id: u._id,
+    name: u.name,
+    n: tasks.filter((t) => t.assignedTo === u._id).length,
+  }));
   const maxWorkload = Math.max(...workload.map((w) => w.n), 1);
 
   // The most urgent open high-priority task
   const urgent = tasks
     .filter((t) => t.status !== "Completed" && t.priority === "High")
-    .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))[0];
-
-  const firstName = getFirstName();
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
 
   return (
     <div className="space-y-10">
@@ -98,7 +74,7 @@ export default function DashboardPage() {
         <p className="text-xs uppercase tracking-[0.22em] text-[#7B1D20]">Overview</p>
         <h1 className="mt-3 font-serif text-5xl tracking-tight sm:text-6xl">
           Good to see you,
-          <span className="italic text-[#7B1D20]"> {firstName || "there"}.</span>
+          <span className="italic text-[#7B1D20]"> Cynthia.</span>
         </h1>
         <p className="mt-4 max-w-xl text-sm leading-7 text-[#746967]">
           Here is where your team's work stands today.
@@ -106,7 +82,7 @@ export default function DashboardPage() {
       </div>
 
       {loading && <LoadingState text="Loading dashboard..." />}
-      {!loading && error && <ErrorState message={error} onRetry={loadData} />}
+      {!loading && error && <ErrorState message={error} onRetry={loadTasks} />}
 
       {!loading && !error && (
         <>
@@ -169,7 +145,7 @@ export default function DashboardPage() {
                     <div className="min-w-0">
                       <p className="font-serif text-xl tracking-tight">{t.title}</p>
                       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#746967]">
-                        <span>{t.assignedEmployee}</span>
+                        <span>{t.assignedName}</span>
                         <span className="flex items-center gap-1">
                           <CalendarDays size={12} /> {formatDate(t.dueDate)}
                         </span>
@@ -214,23 +190,20 @@ export default function DashboardPage() {
                 <CardContent className="p-6">
                   <p className="text-[10px] uppercase tracking-[0.2em] text-[#7B1D20]">Team workload</p>
 
-                  {workload.length === 0 && (
-                    <p className="mt-5 text-sm text-[#746967]">No team members to show yet.</p>
-                  )}
-
                   <div className="mt-5 space-y-5">
+                    {workload.length === 0 && (
+                      <p className="text-xs text-[#746967]">No users yet.</p>
+                    )}
                     {workload.map(({ id, name, n }) => (
                       <div key={id}>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold text-[#7B1D20]">
+                          <span className="flex items-center gap-2">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold text-[#7B1D20]">
                               {initialsOf(name)}
                             </span>
-                            <span className="truncate">{name}</span>
+                            {name}
                           </span>
-                          <span className="shrink-0 text-[#746967]">
-                            {n} {n === 1 ? "task" : "tasks"}
-                          </span>
+                          <span className="text-[#746967]">{n} tasks</span>
                         </div>
                         <div className="mt-2 h-1.5 w-full bg-[#DED4CB]">
                           <div className="h-full bg-[#7B1D20]" style={{ width: `${(n / maxWorkload) * 100}%` }} />

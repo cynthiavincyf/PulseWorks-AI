@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import cloudinary from "../config/CloudinaryConfig.js";
 
 const isValidId = (id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id);
 
@@ -97,6 +98,7 @@ export const updateUser = async (req, res) => {
 };
 
 // DELETE /api/users/:id   (a user can delete themselves, an admin can delete anyone)
+// Also deletes the user's profile picture from Cloudinary.
 export const deleteUser = async (req, res) => {
   try {
     const { id } = req.params;
@@ -108,6 +110,17 @@ export const deleteUser = async (req, res) => {
 
     const user = await User.findByIdAndDelete(id);
     if (!user) return res.status(404).json({ message: "User not found" });
+
+    // The account is already deleted, so a Cloudinary failure is only logged
+    const publicId = user.profileImage?.publicId;
+    if (publicId) {
+      try {
+        await cloudinary.uploader.destroy(publicId, { resource_type: "image" });
+      } catch (err) {
+        console.error(`Could not delete profile image ${publicId} from Cloudinary:`, err);
+      }
+    }
+
     res.json({ message: "User deleted", user });
   } catch (err) {
     handleError(err, res);

@@ -1,5 +1,6 @@
 import Task, { PRIORITIES, STATUSES } from "../models/Task.js";
 import User from "../models/User.js";
+import cloudinary from "../config/CloudinaryConfig.js";
 
 const isValidId = (id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id);
 
@@ -27,6 +28,18 @@ async function checkAssignee(id) {
     return { code: 404, message: "Assigned employee not found" };
   return null;
 }
+
+// Deletes a task's images from Cloudinary. A failure is logged, not thrown,
+// because the task is already deleted by the time this runs.
+const deleteImagesFromCloudinary = async (images = []) => {
+  const results = await Promise.allSettled(
+    images.map((img) => cloudinary.uploader.destroy(img.publicId, { resource_type: "image" }))
+  );
+  results.forEach((r, i) => {
+    if (r.status === "rejected")
+      console.error(`Could not delete image ${images[i].publicId} from Cloudinary:`, r.reason);
+  });
+};
 
 // GET /api/tasks   (optional: ?status=Pending&priority=High)
 export const getTasks = async (req, res) => {
@@ -108,13 +121,16 @@ export const updateTask = async (req, res) => {
   }
 };
 
-// DELETE /api/tasks/:id
+// DELETE /api/tasks/:id   (also deletes the task's images from Cloudinary)
 export const deleteTask = async (req, res) => {
   try {
     if (!isValidId(req.params.id))
       return res.status(400).json({ message: "Invalid task ID" });
     const task = await Task.findByIdAndDelete(req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
+
+    await deleteImagesFromCloudinary(task.images);
+
     res.json({ message: "Task deleted", task });
   } catch (err) {
     handleError(err, res);

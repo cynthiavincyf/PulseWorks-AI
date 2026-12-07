@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 export const PRIORITIES = ["Low", "Medium", "High"];
 export const STATUSES = ["Pending", "In Progress", "Completed"];
+export const MAX_IMAGES = 5;
 
 const taskSchema = new mongoose.Schema(
   {
@@ -38,6 +39,21 @@ const taskSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    // Images stored in Cloudinary. Set only by the task image upload API,
+    // never by POST or PUT /api/tasks.
+    images: {
+      type: [
+        {
+          url: { type: String, required: true },
+          publicId: { type: String, required: true },
+        },
+      ],
+      default: [],
+      validate: [
+        (list) => list.length <= MAX_IMAGES,
+        `A task can have at most ${MAX_IMAGES} images`,
+      ],
     },
   },
   { timestamps: true }

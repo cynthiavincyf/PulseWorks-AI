@@ -1,5 +1,7 @@
 import express from "express";
 import protect from "../middleware/auth.js";
+import { handleTaskImagesUpload } from "../middleware/upload.js";
+import { addTaskImages, removeTaskImage } from "../controllers/taskImageController.js";
 import {
   getTasks,
   getTaskById,
@@ -12,10 +14,20 @@ const router = express.Router();
 
 router.use(protect);
 
+// Rejects a bad task ID before any file is processed
+const checkId = (req, res, next) =>
+  /^[a-f\d]{24}$/i.test(req.params.id)
+    ? next()
+    : res.status(400).json({ message: "Invalid task ID" });
+
 router.get("/", getTasks);
 router.get("/:id", getTaskById);
 router.post("/", createTask);
 router.put("/:id", updateTask);
 router.delete("/:id", deleteTask);
+
+// Task images (Cloudinary)
+router.post("/:id/images", checkId, handleTaskImagesUpload, addTaskImages);
+router.delete("/:id/images/:imageId", checkId, removeTaskImage);
 
 export default router;
