@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
+import { saltRounds } from "../config/authConfig.js";
 
 export const ROLES = ["user", "manager", "admin"];
 
@@ -40,10 +41,10 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Hash the password whenever it is new or changed
+// Hash the password whenever it is new or changed (never store plain text)
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
-  this.password = await bcrypt.hash(this.password, 10);
+  this.password = await bcrypt.hash(this.password, saltRounds);
 });
 
 userSchema.methods.comparePassword = function (plain) {
