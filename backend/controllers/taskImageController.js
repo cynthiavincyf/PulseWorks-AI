@@ -1,8 +1,12 @@
 import cloudinary from "../config/CloudinaryConfig.js";
 import Task, { MAX_IMAGES } from "../models/Task.js";
+import { canEditTask } from "../utils/permissions.js";
 
 const FOLDER = "pulseworks/task-images";
-const POPULATE = { path: "assignedTo", select: "name email" };
+const POPULATE = [
+  { path: "assignedTo", select: "name email" },
+  { path: "team", select: "name members" },
+];
 
 const isValidId = (id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id);
 
@@ -37,6 +41,10 @@ export const addTaskImages = async (req, res) => {
   try {
     const task = await Task.findById(req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
+
+    // Only an admin or the task's creator can change its images
+    if (!canEditTask(req, task))
+      return res.status(403).json({ message: "You can only change images on your own tasks" });
 
     // A task can hold at most MAX_IMAGES images in total
     const room = MAX_IMAGES - task.images.length;
@@ -86,6 +94,9 @@ export const removeTaskImage = async (req, res) => {
 
     const task = await Task.findById(id);
     if (!task) return res.status(404).json({ message: "Task not found" });
+
+    if (!canEditTask(req, task))
+      return res.status(403).json({ message: "You can only change images on your own tasks" });
 
     const image = task.images.id(imageId);
     if (!image) return res.status(404).json({ message: "Image not found on this task" });

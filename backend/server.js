@@ -10,12 +10,16 @@ import employeeRoutes from "./routes/employeeRoutes.js";
 import taskRoutes from "./routes/taskRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import profileRoutes from "./routes/profileRoutes.js";
+import cookieParser from "cookie-parser";
+import adminRoutes from "./routes/adminRoutes.js";
+import teamRoutes from "./routes/teamRoutes.js";
 
 const app = express();
 
 // 1. Security and parsing
 app.use(helmetConfig);                      // security headers first
-app.use(corsConfig);                        // CORS before the routes
+app.use(corsConfig);   
+app.use(cookieParser());                     // CORS before the routes
 app.use(express.json({ limit: "10kb" }));   // read JSON bodies
 app.use(sanitize);                          // clean the body before the routes
 
@@ -26,6 +30,8 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/teams", teamRoutes);
 // 3. Errors last
 app.use(notFound);                          // after ALL routes
 app.use(errorHandler);                      // very last

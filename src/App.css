@@ -1,8 +1,7 @@
-
 #root {
   min-height: 100vh;
   width: 100%;
-  background: #0D0B0D;
+  background: #F4EFEA;
 }
 
 body {
@@ -18,39 +17,15 @@ select {
   transition: all 0.2s ease;
 }
 
-/* Links */
 a {
   color: inherit;
   text-decoration: none;
 }
 
-/* Form elements */
-input,
-textarea,
-select {
-  background: #171316;
-  color: #F0EAED;
-  border: 1px solid #33242C;
-  border-radius: 9px;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: #81747A;
-}
-
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
-  border-color: #78364C;
-  box-shadow: 0 0 0 3px rgba(120, 54, 76, 0.12);
-}
-
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid #87435D;
-  outline-offset: 3px;
+  outline: 2px solid #7B1D20;
+  outline-offset: 2px;
 }
 
 /* Mobile responsiveness */

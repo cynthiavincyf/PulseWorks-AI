@@ -1,7 +1,8 @@
 import express from "express";
-import protect from "../middleware/auth.js";
+import protect, { authorizeRoles } from "../middleware/auth.js";
 import {
   getUsers,
+  getEmployeesList,
   getUserById,
   createUser,
   updateUser,
@@ -12,9 +13,10 @@ const router = express.Router();
 
 router.use(protect); // every user route requires login
 
-router.get("/", getUsers);
+router.get("/", authorizeRoles("admin"), getUsers);
+router.get("/employees", authorizeRoles("admin", "manager"), getEmployeesList);
 router.get("/:id", getUserById);
-router.post("/", createUser);
+router.post("/", authorizeRoles("admin"), createUser);
 router.put("/:id", updateUser);
 router.delete("/:id", deleteUser);
 

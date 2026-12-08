@@ -15,11 +15,8 @@ const handleError = (err, res) => {
   res.status(500).json({ message: "Internal server error" });
 };
 
-// Looks up the role of the logged-in user (req.userId is set by the protect middleware)
-const isAdminRequest = async (req) => {
-  const me = await User.findById(req.userId).select("role");
-  return me?.role === "admin";
-};
+// The protect middleware loads the current role for each authenticated request.
+const isAdminRequest = (req) => req.userRole === "admin";
 
 // Only these fields can be set by the client. "role" is allowed for admins only.
 const pickFields = (body = {}, isAdmin = false) => {
@@ -34,10 +31,19 @@ const pickFields = (body = {}, isAdmin = false) => {
 // Every value must be plain text. This blocks operator injection like {"$gt": ""}
 const allText = (data) => Object.values(data).every((v) => typeof v === "string");
 
-// GET /api/users
+// GET /api/users   (admin only)
 export const getUsers = async (req, res) => {
   try {
     res.json(await User.find().sort({ createdAt: -1 }));
+  } catch (err) {
+    handleError(err, res);
+  }
+};
+
+// GET /api/users/employees   (admin & manager: view employee details for task assignment)
+export const getEmployeesList = async (req, res) => {
+  try {
+    res.json(await User.find({ role: "employee" }).sort({ createdAt: -1 }));
   } catch (err) {
     handleError(err, res);
   }
@@ -48,6 +54,8 @@ export const getUserById = async (req, res) => {
   try {
     if (!isValidId(req.params.id))
       return res.status(400).json({ message: "Invalid user ID" });
+    if (!isAdminRequest(req) && String(req.userId) !== req.params.id)
+      return res.status(403).json({ message: "You can only view your own account" });
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ message: "User not found" });
     res.json(user);
@@ -59,7 +67,7 @@ export const getUserById = async (req, res) => {
 // POST /api/users
 export const createUser = async (req, res) => {
   try {
-    const data = pickFields(req.body, await isAdminRequest(req));
+    const data = pickFields(req.body, isAdminRequest(req));
     if (!allText(data))
       return res.status(400).json({ message: "All fields must be text" });
 
@@ -76,7 +84,7 @@ export const updateUser = async (req, res) => {
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ message: "Invalid user ID" });
 
-    const isAdmin = await isAdminRequest(req);
+    const isAdmin = isAdminRequest(req);
     if (!isAdmin && String(req.userId) !== id)
       return res.status(403).json({ message: "You can only update your own account" });
 
@@ -104,7 +112,7 @@ export const deleteUser = async (req, res) => {
     const { id } = req.params;
     if (!isValidId(id)) return res.status(400).json({ message: "Invalid user ID" });
 
-    const isAdmin = await isAdminRequest(req);
+    const isAdmin = isAdminRequest(req);
     if (!isAdmin && String(req.userId) !== id)
       return res.status(403).json({ message: "You can only delete your own account" });
 

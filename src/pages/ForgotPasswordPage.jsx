@@ -41,7 +41,7 @@ export default function ForgotPasswordPage() {
       <Card className="border-0 bg-transparent shadow-none">
         <CardContent className="p-0">
           {sent ? (
-            <div className="flex items-start gap-3 border border-[#DED4CB] bg-white p-5 text-sm text-[#443532]">
+            <div className="flex items-start gap-3 rounded-xl border border-[#DED4CB] bg-white p-5 text-sm text-[#443532] shadow-2xs">
               <MailCheck size={20} className="mt-0.5 shrink-0 text-[#7B1D20]" />
               <p>
                 If an account exists for that email, a reset link is on its way.

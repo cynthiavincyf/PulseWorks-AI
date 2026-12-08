@@ -4,12 +4,19 @@ import { api } from "@/lib/api";
 const IMAGE_FIELD = "images";
 
 // MongoDB shape -> shape the pages use
+const assignees = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+
 const fromApi = (t) => ({
   id: t._id,
   title: t.title,
   description: t.description,
-  assignedTo: t.assignedTo?._id ?? t.assignedTo ?? "",
-  assignedName: t.assignedTo?.name ?? "Unassigned",
+  assignedTo: assignees(t.assignedTo).map((person) => person?._id ?? person),
+  assignedNames: assignees(t.assignedTo).map((person) => person?.name).filter(Boolean),
+  // Backward-compatible display fields for existing components.
+  assignedName: assignees(t.assignedTo).map((person) => person?.name ?? "Unassigned").join(", "),
+  createdBy: t.createdBy?._id ?? t.createdBy ?? "",
+  teamId: t.team?._id ?? t.team ?? "",
+  teamName: t.team?.name ?? "",
   priority: t.priority,
   dueDate: t.dueDate ? String(t.dueDate).slice(0, 10) : "", // "2026-12-05"
   status: t.status,
@@ -17,10 +24,14 @@ const fromApi = (t) => ({
 });
 
 // Shape the pages use -> only the fields the backend accepts
-const toApi = ({ title, description, assignedTo, priority, dueDate, status }) => ({
+const toApi = ({ title, description, assignedTo, teamId, teamName, priority, dueDate, status }) => ({
   title,
   description,
-  assignedTo,
+  ...(assignedTo !== undefined
+    ? { assignedTo: Array.isArray(assignedTo) ? assignedTo : assignedTo ? [assignedTo] : [] }
+    : {}),
+  ...(teamId !== undefined ? { teamId } : {}),
+  ...(teamName !== undefined ? { teamName } : {}),
   priority,
   dueDate,
   status,

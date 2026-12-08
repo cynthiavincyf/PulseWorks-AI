@@ -1,6 +1,12 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
-import { jwtSecret, jwtExpiresIn } from "../config/authConfig.js";
+import {
+  jwtSecret,
+  jwtExpiresIn,
+  cookieName,
+  cookieOptions,
+  cookieMaxAge,
+} from "../config/authConfig.js";
 
 // The token holds only the user ID, and it expires
 const makeToken = (id) => jwt.sign({ id }, jwtSecret, { expiresIn: jwtExpiresIn });
@@ -13,6 +19,14 @@ const publicUser = (u) => ({
   role: u.role,
   profileImage: u.profileImage,
 });
+
+// Puts the token in an HttpOnly cookie. The token is NOT sent in the response body,
+// so JavaScript in the browser never sees it.
+const sendLoginCookie = (res, user, status = 200) => {
+  const token = makeToken(user._id);
+  res.cookie(cookieName, token, { ...cookieOptions, maxAge: cookieMaxAge });
+  res.status(status).json({ user: publicUser(user) });
+};
 
 // Handles validation errors, duplicate emails, bad IDs and unexpected errors in one place
 const handleError = (err, res) => {
@@ -35,9 +49,9 @@ export const register = async (req, res) => {
     if ([name, email, password].some((v) => v !== undefined && typeof v !== "string"))
       return res.status(400).json({ message: "Name, email and password must be text." });
 
-    // The model hashes the password. The role is always "user" here.
+    // The model hashes the password. The role is always "employee" here.
     const user = await User.create({ name, email, password });
-    res.status(201).json({ token: makeToken(user._id), user: publicUser(user) });
+    sendLoginCookie(res, user, 201);
   } catch (err) {
     handleError(err, res);
   }
@@ -57,10 +71,17 @@ export const login = async (req, res) => {
     if (!user || !(await user.comparePassword(password)))
       return res.status(401).json({ message: "Incorrect email or password." });
 
-    res.json({ token: makeToken(user._id), user: publicUser(user) });
+    sendLoginCookie(res, user);
   } catch (err) {
     handleError(err, res);
   }
+};
+
+// POST /api/auth/logout
+export const logout = (req, res) => {
+  // Must use the same options as when the cookie was set, or the browser keeps it
+  res.clearCookie(cookieName, cookieOptions);
+  res.json({ message: "Logged out" });
 };
 
 // GET /api/auth/me   (the protect middleware has already set req.userId)

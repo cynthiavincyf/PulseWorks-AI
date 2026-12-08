@@ -1,12 +1,25 @@
 const styles = {
-  Pending: "bg-[#E5DDD5] text-[#625758]",
-  "In Progress": "bg-[#7B1D20]/10 text-[#7B1D20]",
-  Completed: "bg-[#7B1D20] text-white",
+  Pending: {
+    pill: "border-[#DDD3CA] bg-[#F2ECE6] text-[#5E5450]",
+    dot: "bg-[#9A8F8A]",
+  },
+  "In Progress": {
+    pill: "border-sky-200 bg-sky-50 text-sky-800",
+    dot: "bg-sky-500",
+  },
+  Completed: {
+    pill: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    dot: "bg-emerald-600",
+  },
 };
 
 export default function StatusBadge({ status }) {
+  const tone = styles[status] ?? styles.Pending;
   return (
-    <span className={`px-3 py-1 text-xs ${styles[status] ?? styles.Pending}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium ${tone.pill}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
       {status}
     </span>
   );

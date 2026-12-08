@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, ArrowUpRight, Check } from "lucide-react";
+import { Eye, EyeOff, ArrowUpRight, Check, ShieldCheck, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,9 +35,9 @@ export default function LoginPage() {
         method: "POST",
         body: { email: email.trim(), password },
       });
-      localStorage.setItem("token", data.token);
+      localStorage.removeItem("token");
       localStorage.setItem("user", JSON.stringify(data.user));
-      navigate("/dashboard");
+      navigate(data.user.role === "admin" ? "/dashboard" : "/tasks");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -55,28 +55,35 @@ export default function LoginPage() {
           <span className="italic text-[#E8C8B9]">meaningful work.</span>
         </>
       }
-      description="Your ideas, your team, your progress. Everything comes together in one thoughtful workspace."
+      description="Your tasks, your team, your progress. Everything comes together in one focused workspace."
       footer={
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10">
-            <Check size={17} />
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10">
+              <Users size={15} />
+            </div>
+            <p className="text-xs text-[#F0DCD5]/90">
+              <span className="font-semibold text-white">Employees:</span> View all tasks & manage your own
+            </p>
           </div>
-          <div>
-            <p className="text-sm font-medium">A better way to work</p>
-            <p className="mt-1 text-xs text-[#F0DCD5]/70">
-              Organised. Connected. Focused.
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10">
+              <ShieldCheck size={15} />
+            </div>
+            <p className="text-xs text-[#F0DCD5]/90">
+              <span className="font-semibold text-white">Admins:</span> Assign tasks & build shared teams
             </p>
           </div>
         </div>
       }
     >
-      <div className="mb-9">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#7B1D20]">
+      <div className="mb-7">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7B1D20]">
           Welcome back
         </p>
         <h2 className="font-serif text-4xl text-[#292323]">Sign in.</h2>
-        <p className="mt-3 text-sm leading-6 text-[#776D68]">
-          Pick up right where you left off. Your workspace is waiting.
+        <p className="mt-2.5 text-sm leading-6 text-[#776D68]">
+          Sign in with your account. We’ll take you straight to your dashboard or task board.
         </p>
       </div>
 
@@ -87,10 +94,10 @@ export default function LoginPage() {
         </CardHeader>
 
         <CardContent className="p-0">
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email */}
             <div className="space-y-2">
-              <Label htmlFor="email" className="text-sm font-medium text-[#413735]">
+              <Label htmlFor="email" className="text-xs font-semibold uppercase tracking-wider text-[#413735]">
                 Email Address
               </Label>
               <Input
@@ -102,13 +109,13 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-12 border-[#DED4CB] bg-white text-[#292323] placeholder:text-[#A69A94] focus-visible:ring-[#7B1D20]"
+                className="h-11 rounded-xl border-[#E5DDD5] bg-[#FAF7F4] text-[#292323] placeholder:text-[#A69A94] focus-visible:bg-white focus-visible:ring-[#7B1D20]"
               />
             </div>
 
             {/* Password */}
             <div className="space-y-2">
-              <Label htmlFor="password" className="text-sm font-medium text-[#413735]">
+              <Label htmlFor="password" className="text-xs font-semibold uppercase tracking-wider text-[#413735]">
                 Password
               </Label>
 
@@ -122,15 +129,15 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 border-[#DED4CB] bg-white pr-12 text-[#292323] placeholder:text-[#A69A94] focus-visible:ring-[#7B1D20]"
+                  className="h-11 rounded-xl border-[#E5DDD5] bg-[#FAF7F4] pr-12 text-[#292323] placeholder:text-[#A69A94] focus-visible:bg-white focus-visible:ring-[#7B1D20]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#887A74] transition hover:text-[#7B1D20]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#887A74] transition hover:text-[#7B1D20]"
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </div>
@@ -142,22 +149,22 @@ export default function LoginPage() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 accent-[#7B1D20]"
+                  className="h-4 w-4 rounded accent-[#7B1D20]"
                 />
                 Remember me
               </label>
 
               <Link
                 to="/forgot-password"
-                className="font-medium text-[#7B1D20] transition hover:text-[#A13A3D]"
+                className="font-medium text-[#7B1D20] transition hover:text-[#581215] hover:underline"
               >
                 Forgot password?
               </Link>
             </div>
 
-            {/* Server error (e.g. incorrect email or password) */}
+            {/* Server error */}
             {error && (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 {error}
               </p>
             )}
@@ -165,23 +172,21 @@ export default function LoginPage() {
             <Button
               type="submit"
               disabled={loading}
-              className="h-12 w-full bg-[#7B1D20] text-white transition hover:bg-[#641619]"
+              className="h-11 w-full rounded-xl bg-[#7B1D20] text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#641619] hover:shadow-md"
             >
               {loading ? "Signing in..." : "Sign In"}
               {!loading && <ArrowUpRight size={17} className="ml-2" />}
             </Button>
           </form>
 
-          <div className="mt-8 border-t border-[#DED4CB] pt-7 text-center">
-            <p className="text-sm text-[#776D68]">
-              New to PulseWorks?{" "}
-              <Link
-                to="/register"
-                className="font-semibold text-[#7B1D20] transition hover:text-[#A13A3D]"
-              >
-                Create an account
-              </Link>
-            </p>
+          <div className="mt-7 flex items-center justify-center gap-1.5 border-t border-[#EFEAE4] pt-6 text-sm text-[#776D68]">
+            <span>New to PulseWorks?</span>
+            <Link
+              to="/register"
+              className="inline-flex items-center gap-1 font-semibold text-[#7B1D20] transition hover:text-[#581215] hover:underline"
+            >
+              Create an account <Check size={14} className="hidden" />
+            </Link>
           </div>
         </CardContent>
       </Card>

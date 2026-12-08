@@ -3,14 +3,8 @@ import axios from "axios";
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
   timeout: 10000,
+  withCredentials: true, // send & receive HttpOnly JWT cookies automatically
   headers: { "Content-Type": "application/json" },
-});
-
-// Attach the token to every request
-client.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
 });
 
 // One place for all API calls. Throws an Error with a readable message.
@@ -27,13 +21,13 @@ export async function api(path, options = {}) {
     if (err.response) {
       const { status, data } = err.response;
 
-      // Token expired or invalid: clear it and go back to the login page
+      // Cookie missing, expired, or invalid: clear cached user profile and go to login
       if (
         status === 401 &&
-        localStorage.getItem("token") &&
+        localStorage.getItem("user") &&
         !window.location.pathname.startsWith("/login")
       ) {
-        localStorage.removeItem("token");
+        localStorage.removeItem("user");
         window.location.assign("/login");
       }
 

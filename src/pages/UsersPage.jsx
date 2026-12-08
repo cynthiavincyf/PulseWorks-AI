@@ -17,7 +17,7 @@ import { deleteUser } from "@/services/userService";
 const roleStyle = {
   admin: "bg-[#7B1D20] text-white",
   manager: "bg-[#7B1D20]/10 text-[#7B1D20]",
-  user: "bg-[#E5DDD5] text-[#625758]",
+  employee: "bg-[#E5DDD5] text-[#625758]",
 };
 
 // Same limits as the backend (the backend checks them again)
@@ -53,6 +53,7 @@ export default function UsersPage() {
       if (toDelete._id === myId) {
         // You deleted your own account, so log out
         localStorage.removeItem("token");
+        localStorage.removeItem("user");
         navigate("/login", { replace: true });
         return;
       }
@@ -118,14 +119,14 @@ export default function UsersPage() {
           onClick={reload}
           disabled={loading}
           variant="outline"
-          className="rounded-none border-[#DED4CB] text-[#7B1D20] hover:bg-[#F0EBE5]"
+          className="rounded-lg border-[#DED4CB] bg-white text-[#7B1D20] hover:bg-[#F6F2ED]"
         >
-          <RefreshCw size={16} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw size={15} className={`mr-2 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
-        <Button asChild className="rounded-none bg-[#7B1D20] text-white hover:bg-[#641619]">
+        <Button asChild className="rounded-lg bg-[#7B1D20] text-white shadow-xs hover:bg-[#641619]">
           <Link to="/users/new">
-            <Plus size={16} className="mr-1" /> New user
+            <Plus size={15} className="mr-1.5" /> New user
           </Link>
         </Button>
       </PageHeader>
@@ -140,18 +141,18 @@ export default function UsersPage() {
       />
 
       <div className="relative mb-6 w-full sm:max-w-xs">
-        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9A7770]" />
+        <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9A7770]" />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search name, email or role"
           aria-label="Search users"
-          className="h-10 rounded-none border-[#CFC2B9] bg-white pl-9"
+          className="h-10 rounded-lg border-[#E5DDD5] bg-white pl-9 text-[#292323]"
         />
       </div>
 
       {actionError && (
-        <p role="alert" className="mb-6 border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {actionError}
         </p>
       )}
@@ -166,7 +167,7 @@ export default function UsersPage() {
       {!loading && !error && visible.length > 0 && (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((u) => (
-            <Card key={u._id} className="rounded-none border-[#CFC2B9] bg-white shadow-sm">
+            <Card key={u._id} className="rounded-2xl border border-[#E5DDD5] bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
               <CardContent className="space-y-4 p-6">
                 <div className="flex items-center gap-4">
                   {u.profileImage?.url ? (
@@ -185,7 +186,7 @@ export default function UsersPage() {
                       {u.name}
                       {u._id === myId && <span className="ml-2 text-xs font-sans text-[#9A7770]">(you)</span>}
                     </h2>
-                    <span className={`mt-1 inline-block px-2 py-0.5 text-[10px] uppercase tracking-widest ${roleStyle[u.role] ?? roleStyle.user}`}>
+                    <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest ${roleStyle[u.role] ?? roleStyle.employee}`}>
                       {u.role}
                     </span>
                   </div>
@@ -204,7 +205,7 @@ export default function UsersPage() {
                     <button
                       onClick={() => fileInputRef.current?.click()}
                       disabled={photoBusy}
-                      className="inline-flex items-center gap-2 border border-[#CFC2B9] px-3 py-2 text-xs text-[#7B1D20] transition hover:border-[#7B1D20] disabled:opacity-50"
+                      className="inline-flex items-center gap-2 rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] px-3 py-1.5 text-xs font-medium text-[#7B1D20] transition hover:border-[#7B1D20] disabled:opacity-50"
                     >
                       <Camera size={14} />
                       {photoBusy ? "Working..." : u.profileImage?.url ? "Change photo" : "Add photo"}
@@ -213,7 +214,7 @@ export default function UsersPage() {
                       <button
                         onClick={handleRemovePhoto}
                         disabled={photoBusy}
-                        className="inline-flex items-center gap-2 border border-[#CFC2B9] px-3 py-2 text-xs text-[#625758] transition hover:border-[#7B1D20] disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] px-3 py-1.5 text-xs font-medium text-[#625758] transition hover:border-[#7B1D20] disabled:opacity-50"
                       >
                         <X size={14} /> Remove photo
                       </button>
@@ -221,7 +222,7 @@ export default function UsersPage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between border-t border-[#E5DDD5] pt-4">
+                <div className="flex items-center justify-between border-t border-[#F0EAE3] pt-4">
                   <span className="text-xs text-[#9A7770]">
                     {u.createdAt ? `Joined ${formatDate(String(u.createdAt).slice(0, 10))}` : ""}
                   </span>
@@ -230,16 +231,16 @@ export default function UsersPage() {
                       <Link
                         to={`/users/${u._id}/edit`}
                         aria-label={`Edit ${u.name}`}
-                        className="p-2 text-[#7B1D20] hover:bg-[#7B1D20]/10"
+                        className="rounded-lg p-2 text-[#7B1D20] transition hover:bg-[#7B1D20]/10"
                       >
-                        <Pencil size={16} />
+                        <Pencil size={15} />
                       </Link>
                       <button
                         onClick={() => setToDelete(u)}
                         aria-label={`Delete ${u.name}`}
-                        className="p-2 text-[#7B1D20] hover:bg-[#7B1D20]/10"
+                        className="rounded-lg p-2 text-[#7B1D20] transition hover:bg-red-50 hover:text-red-700"
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   )}

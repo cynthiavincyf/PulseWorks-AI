@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check, Sparkles, CalendarDays, ArrowUpRight, ImagePlus, Loader2, X } from "lucide-react";
+import { Check, Sparkles, CalendarDays, ArrowUpRight, ImagePlus, Layers, Loader2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { initialsOf, formatDate, daysLeft } from "@/lib/formatters";
+import { getCurrentUser } from "@/lib/auth";
 
 const priorities = [
   { value: "Low", dot: "bg-[#A69B93]" },
@@ -34,7 +35,7 @@ const choice = (options, message) =>
 
 // "Due date cannot be in the past" only applies when creating a task,
 // so older tasks can still be edited.
-const buildSchema = (mode, employeeIds) =>
+const buildSchema = (mode, employeeIds, canChangeAssignment) =>
   z.object({
     taskTitle: z
       .string()
@@ -49,7 +50,12 @@ const buildSchema = (mode, employeeIds) =>
       .min(1, "Description is required")
       .max(500, "Description must be 500 characters or fewer"),
 
-    assignedTo: choice(employeeIds, "Please select an employee"),
+    assignedTo: canChangeAssignment
+      ? z
+          .array(z.string())
+          .refine((ids) => ids.length >= 1, "Please select at least one employee")
+          .refine((ids) => ids.every((id) => employeeIds.includes(id)), "Please select a valid employee")
+      : z.array(z.string()),
 
     priority: choice(
       priorities.map((p) => p.value),
@@ -79,20 +85,40 @@ const buildSchema = (mode, employeeIds) =>
  *  - onDone:   called after a successful save (navigate away here)
  *  - onCancel: optional, shows a Cancel button
  */
-export default function TaskForm({ mode = "create", task, employees = [], onSubmit, onDone, onCancel }) {
+export default function TaskForm({
+  mode = "create",
+  task,
+  employees = [],
+  teams = [],
+  initialAssignees = [],
+  onSubmit,
+  onDone,
+  onCancel,
+}) {
+  const role = getCurrentUser()?.role;
+  const canChangeAssignment = role === "admin" || role === "manager";
   const [filed, setFiled] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [files, setFiles] = useState([]); // images picked for a new task
   const [imageError, setImageError] = useState("");
+  const [teamMode, setTeamMode] = useState(task?.teamId ? "existing" : "none");
+  const [selectedTeamId, setSelectedTeamId] = useState(task?.teamId ?? "");
+  const [newTeamName, setNewTeamName] = useState("");
   const fileInputRef = useRef(null);
   const employeeOptions = useMemo(
     () => employees.map((u) => ({ value: u._id, label: u.name, initials: initialsOf(u.name) })),
     [employees]
   );
   const schema = useMemo(
-    () => buildSchema(mode, employeeOptions.map((e) => e.value)),
-    [mode, employeeOptions]
+    () => buildSchema(mode, employeeOptions.map((e) => e.value), canChangeAssignment),
+    [mode, employeeOptions, canChangeAssignment]
   );
+
+  const defaultAssignees = Array.isArray(task?.assignedTo)
+    ? task.assignedTo
+    : task?.assignedTo
+      ? [task.assignedTo]
+      : initialAssignees.filter((id) => employeeOptions.some((e) => e.value === id));
 
   const {
     register,
@@ -105,7 +131,7 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
     defaultValues: {
       taskTitle: task?.title ?? "",
       description: task?.description ?? "",
-      assignedTo: task?.assignedTo ?? "",
+      assignedTo: defaultAssignees,
       priority: task?.priority ?? "",
       dueDate: task?.dueDate ?? "",
       taskStatus: task?.status ?? "Pending",
@@ -148,15 +174,46 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
     setImageError("");
   };
   const progress = progressByStatus[values.taskStatus] ?? 12;
-  const employee = employeeOptions.find((e) => e.value === values.assignedTo);
+  const selectedEmployees = employeeOptions.filter((e) => values.assignedTo?.includes(e.value));
+  const employee = selectedEmployees[0];
+  const canAssignTeam = canChangeAssignment && selectedEmployees.length >= 2;
+  const previewTeamName =
+    canAssignTeam && teamMode === "existing"
+      ? teams.find((t) => t._id === selectedTeamId)?.name ?? ""
+      : canAssignTeam && teamMode === "new"
+        ? newTeamName.trim()
+        : !canChangeAssignment
+          ? task?.teamName ?? ""
+          : "";
 
   const submit = async (data) => {
     setSubmitError("");
+    if (canAssignTeam && teamMode === "existing" && !selectedTeamId) {
+      setSubmitError("Please choose a team or select 'No team'.");
+      return;
+    }
+    if (canAssignTeam && teamMode === "new" && newTeamName.trim().length < 2) {
+      setSubmitError("Team name must be at least 2 characters.");
+      return;
+    }
+
+    const teamPayload = {};
+    if (canChangeAssignment) {
+      if (!canAssignTeam || teamMode === "none") {
+        if (mode === "edit" && task?.teamId) teamPayload.teamId = null;
+      } else if (teamMode === "existing") {
+        teamPayload.teamId = selectedTeamId;
+      } else if (teamMode === "new") {
+        teamPayload.teamName = newTeamName.trim();
+      }
+    }
+
     try {
       await onSubmit({
         title: data.taskTitle,
         description: data.description,
-        assignedTo: data.assignedTo,
+        ...(canChangeAssignment ? { assignedTo: data.assignedTo } : {}),
+        ...teamPayload,
         priority: data.priority,
         dueDate: data.dueDate,
         status: data.taskStatus,
@@ -169,27 +226,27 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
   };
 
   const fieldClass =
-    "h-12 rounded-md border-[#DED4CB] bg-white text-[#292323] placeholder:text-[#A69B93] focus-visible:ring-2 focus-visible:ring-[#7B1D20]";
+    "h-11 rounded-lg border-[#E5DDD5] bg-[#FAF7F4] text-[#292323] placeholder:text-[#A69B93] focus-visible:ring-2 focus-visible:ring-[#7B1D20]";
   const labelClass = "text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B1D20]";
   const errorClass = "text-xs text-red-700";
   const chipBase =
-    "flex cursor-pointer items-center justify-center gap-2 rounded-md border border-[#DED4CB] bg-white px-4 py-3 text-sm text-[#443532] transition hover:border-[#7B1D20] peer-checked:border-[#7B1D20] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-[#7B1D20] peer-focus-visible:ring-offset-2";
+    "flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] px-4 py-3 text-sm text-[#443532] transition hover:border-[#7B1D20] peer-checked:border-[#7B1D20] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-[#7B1D20] peer-focus-visible:ring-offset-2";
 
   return (
     <div className="grid gap-8 lg:grid-cols-5">
       {/* LIVE PREVIEW */}
       <aside className="order-2 lg:order-1 lg:col-span-2">
-        <div className="relative overflow-hidden bg-[#7B1D20] p-6 text-[#FAF8F5] sm:p-8 lg:sticky lg:top-24">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#7B1D20] to-[#581215] p-6 text-[#FAF8F5] shadow-lg sm:p-8 lg:sticky lg:top-24">
           <div className="pointer-events-none absolute -bottom-24 -left-20 h-64 w-64 rounded-full bg-[#8E3032]/40" />
 
           <div className="relative z-10 mb-6 flex items-center gap-2 text-[#E8C8B9]">
             <Sparkles size={16} />
-            <p className="text-[10px] uppercase tracking-[0.25em]">Live preview</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.25em]">Live preview</p>
           </div>
 
           <div
-            className={`relative z-10 bg-[#F0EBE5] text-[#292323] shadow-[8px_8px_0px_rgba(0,0,0,0.18)] transition duration-500 ${
-              filed ? "rotate-0" : "-rotate-2 hover:rotate-0"
+            className={`relative z-10 rounded-xl bg-[#FAF7F4] text-[#292323] shadow-xl transition duration-500 ${
+              filed ? "rotate-0" : "-rotate-1 hover:rotate-0"
             }`}
           >
             <div className="p-6 pb-5">
@@ -249,7 +306,16 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
                   </div>
                   <div>
                     <p className="text-[9px] uppercase tracking-[0.18em] text-[#9A7770]">Assigned to</p>
-                    <p className="text-xs font-medium">{employee ? employee.label : "Unassigned"}</p>
+                    <p className="text-xs font-medium">
+                      {selectedEmployees.length
+                        ? selectedEmployees.map((person) => person.label).join(", ")
+                        : task?.assignedName || "Unassigned"}
+                    </p>
+                    {previewTeamName && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#7B1D20]">
+                        <Layers size={10} /> Team: {previewTeamName}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -266,9 +332,9 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
                   <span>{values.taskStatus || "Pending"}</span>
                   <span>{daysLeft(values.dueDate) || `${progress}%`}</span>
                 </div>
-                <div className="mt-2 h-1.5 w-full bg-[#DED4CB]">
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#DED4CB]">
                   <div
-                    className="h-full bg-[#7B1D20] transition-all duration-700"
+                    className="h-full rounded-full bg-[#7B1D20] transition-all duration-700"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -277,12 +343,12 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
 
             {/* SAVED STAMP */}
             <div
-              className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-[#F0EBE5]/70 transition duration-500 ${
+              className={`pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-[#F0EBE5]/75 backdrop-blur-xs transition duration-500 ${
                 filed ? "opacity-100" : "opacity-0"
               }`}
             >
               <div
-                className={`-rotate-12 border-4 border-[#7B1D20] px-6 py-2 font-serif text-3xl italic text-[#7B1D20] transition duration-500 ${
+                className={`-rotate-12 rounded-lg border-4 border-[#7B1D20] px-6 py-2 font-serif text-3xl italic text-[#7B1D20] transition duration-500 ${
                   filed ? "scale-100" : "scale-150"
                 }`}
               >
@@ -297,7 +363,7 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
       <form
         noValidate
         onSubmit={handleSubmit(submit)}
-        className="order-1 grid grid-cols-1 gap-x-6 gap-y-8 border border-[#CFC2B9] bg-[#FAF8F5] p-6 sm:grid-cols-2 sm:p-8 lg:order-2 lg:col-span-3"
+        className="order-1 grid grid-cols-1 gap-x-6 gap-y-7 rounded-2xl border border-[#E5DDD5] bg-white p-6 shadow-2xs sm:grid-cols-2 sm:p-8 lg:order-2 lg:col-span-3"
       >
         {/* 01 TASK TITLE */}
         <div className="space-y-2 sm:col-span-2">
@@ -318,32 +384,112 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
             id="description"
             placeholder="Describe the task..."
             {...register("description")}
-            className="min-h-32 w-full resize-y rounded-md border border-[#DED4CB] bg-white p-3 text-sm text-[#292323] outline-none transition placeholder:text-[#A69B93] focus:ring-2 focus:ring-[#7B1D20]"
+            className="min-h-32 w-full resize-y rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] p-3 text-sm text-[#292323] outline-none transition placeholder:text-[#A69B93] focus:ring-2 focus:ring-[#7B1D20]"
           />
           {errors.description && <p className={errorClass}>{errors.description.message}</p>}
         </div>
 
         {/* 03 ASSIGNED EMPLOYEE */}
-        <div className="space-y-3 sm:col-span-2">
-          <Label className={labelClass}>03 / Assigned employee</Label>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {employeeOptions.map((emp) => (
-              <label key={emp.value} className="relative">
-                <input type="radio" value={emp.value} className="peer sr-only" {...register("assignedTo")} />
-                <span className={`${chipBase} justify-start`}>
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold">
-                    {emp.initials}
+        {canChangeAssignment ? (
+          <div className="space-y-3 sm:col-span-2">
+            <Label className={labelClass}>03 / Assigned team members</Label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {employeeOptions.map((emp) => (
+                <label key={emp.value} className="relative">
+                  <input type="checkbox" value={emp.value} className="peer sr-only" {...register("assignedTo")} />
+                  <span className={`${chipBase} justify-start`}>
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#7B1D20]/10 text-[10px] font-semibold">
+                      {emp.initials}
+                    </span>
+                    {emp.label}
                   </span>
-                  {emp.label}
-                </span>
-              </label>
-            ))}
+                </label>
+              ))}
+            </div>
+            {employeeOptions.length === 0 && (
+              <p className="text-sm text-[#746967]">No employees found. Add an employee account first.</p>
+            )}
+            {errors.assignedTo && <p className={errorClass}>{errors.assignedTo.message}</p>}
+
+            {/* Team assignment unlocked when 2+ employees share the task */}
+            {canAssignTeam ? (
+              <div className="mt-3 space-y-3 rounded-xl border border-[#E5DDD5] bg-[#FAF7F4] p-4">
+                <div className="flex items-center gap-2 text-[#7B1D20]">
+                  <Layers size={15} />
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em]">
+                    Team assignment ({selectedEmployees.length} employees sharing this task)
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ["none", "No team"],
+                    ...(teams.length > 0 ? [["existing", "Existing team"]] : []),
+                    ["new", "Create new team"],
+                  ].map(([modeKey, label]) => (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      onClick={() => setTeamMode(modeKey)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                        teamMode === modeKey
+                          ? "border-[#7B1D20] bg-[#7B1D20] text-white"
+                          : "border-[#E5DDD5] bg-white text-[#443532] hover:border-[#7B1D20]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {teamMode === "existing" && teams.length > 0 && (
+                  <select
+                    value={selectedTeamId}
+                    onChange={(e) => setSelectedTeamId(e.target.value)}
+                    aria-label="Select existing team"
+                    className="h-11 w-full rounded-lg border border-[#E5DDD5] bg-white px-3 text-sm text-[#292323]"
+                  >
+                    <option value="">Select a team...</option>
+                    {teams.map((t) => (
+                      <option key={t._id} value={t._id}>
+                        {t.name} ({t.members?.length ?? 0} members)
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {teamMode === "new" && (
+                  <Input
+                    value={newTeamName}
+                    onChange={(e) => setNewTeamName(e.target.value)}
+                    placeholder="Enter team name (e.g. Frontend Squad)"
+                    aria-label="New team name"
+                    className="h-11 rounded-lg border-[#E5DDD5] bg-white text-[#292323] placeholder:text-[#A69B93] focus-visible:ring-2 focus-visible:ring-[#7B1D20]"
+                  />
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[#746967]">
+                Select 2 or more employees to assign them to the same team.
+              </p>
+            )}
           </div>
-          {employeeOptions.length === 0 && (
-            <p className="text-sm text-[#746967]">No users found. Add a user first.</p>
-          )}
-          {errors.assignedTo && <p className={errorClass}>{errors.assignedTo.message}</p>}
-        </div>
+        ) : mode === "edit" ? (
+          <div className="space-y-2 sm:col-span-2">
+            <Label className={labelClass}>03 / Assigned team</Label>
+            <div className="rounded-xl border border-[#E5DDD5] bg-[#FAF7F4] p-3.5 text-sm text-[#746967]">
+              <p>
+                {selectedEmployees.length
+                  ? selectedEmployees.map((person) => person.label).join(", ")
+                  : task?.assignedName || "Unassigned"}
+              </p>
+              {task?.teamName && (
+                <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#7B1D20]">
+                  <Layers size={12} /> Team: {task.teamName}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : null}
 
         {/* 04 PRIORITY */}
         <div className="space-y-3 sm:col-span-2">
@@ -372,11 +518,11 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
         {/* 06 TASK STATUS */}
         <div className="space-y-3 sm:col-span-2">
           <Label className={labelClass}>06 / Task status</Label>
-          <div className="grid grid-cols-3 overflow-hidden rounded-md border border-[#DED4CB] bg-white">
+          <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-[#E5DDD5] bg-[#FAF7F4]">
             {statuses.map((s) => (
               <label key={s} className="relative">
                 <input type="radio" value={s} className="peer sr-only" {...register("taskStatus")} />
-                <span className="flex h-12 cursor-pointer items-center justify-center gap-2 border-r border-[#DED4CB] px-2 text-center text-xs text-[#443532] transition last:border-r-0 hover:bg-[#F0EBE5] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-[#E8C8B9] sm:text-sm">
+                <span className="flex h-11 cursor-pointer items-center justify-center gap-2 border-r border-[#E5DDD5] px-2 text-center text-xs text-[#443532] transition last:border-r-0 hover:bg-[#F0EBE5] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-[#E8C8B9] sm:text-sm">
                   {values.taskStatus === s && <Check size={14} />}
                   {s}
                 </span>
@@ -403,7 +549,7 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
               variant="outline"
               onClick={() => fileInputRef.current?.click()}
               disabled={files.length >= MAX_IMAGES}
-              className="h-12 rounded-md border-[#DED4CB] text-[#7B1D20]"
+              className="h-11 rounded-lg border-[#DED4CB] bg-[#FAF7F4] text-[#7B1D20]"
             >
               <ImagePlus size={16} className="mr-2" />
               Add images ({files.length}/{MAX_IMAGES})
@@ -414,13 +560,13 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
             {previews.length > 0 && (
               <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">
                 {previews.map((p, i) => (
-                  <li key={p.url} className="relative aspect-square overflow-hidden border border-[#DED4CB] bg-white">
+                  <li key={p.url} className="relative aspect-square overflow-hidden rounded-xl border border-[#E5DDD5] bg-white">
                     <img src={p.url} alt={p.name} className="h-full w-full object-cover" />
                     <button
                       type="button"
                       onClick={() => removeFile(i)}
                       aria-label={`Remove ${p.name}`}
-                      className="absolute right-1 top-1 bg-black/60 p-1 text-white hover:bg-black/80"
+                      className="absolute right-1.5 top-1.5 rounded-full bg-black/65 p-1 text-white hover:bg-black/85"
                     >
                       <X size={12} />
                     </button>
@@ -432,7 +578,7 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
         )}
 
         {submitError && (
-          <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-800 sm:col-span-2">
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 sm:col-span-2">
             {submitError}
           </p>
         )}
@@ -442,7 +588,7 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
           <Button
             type="submit"
             disabled={isSubmitting || filed}
-            className="h-12 flex-1 rounded-md bg-[#7B1D20] text-white transition hover:bg-[#641619]"
+            className="h-11 flex-1 rounded-lg bg-[#7B1D20] text-white shadow-xs transition hover:bg-[#641619]"
           >
             {isSubmitting ? (
               <>
@@ -461,7 +607,7 @@ export default function TaskForm({ mode = "create", task, employees = [], onSubm
               variant="outline"
               onClick={onCancel}
               disabled={isSubmitting}
-              className="h-12 rounded-md border-[#DED4CB] sm:w-32"
+              className="h-11 rounded-lg border-[#DED4CB] sm:w-32"
             >
               Cancel
             </Button>

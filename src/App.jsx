@@ -15,6 +15,7 @@ import TaskDetailsPage from "@/pages/TaskDetailsPage";
 import EditTaskPage from "@/pages/EditTaskPage";
 import UsersPage from "@/pages/UsersPage";
 import UserFormPage from "@/pages/UserFormPage";
+import TeamsPage from "@/pages/TeamsPage";
 
 function App() {
   return (
@@ -28,19 +29,25 @@ function App() {
       {/* Protected: all pages share the sidebar and top bar */}
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-
           <Route path="/tasks" element={<TasksPage />} />
-          <Route path="/tasks/new" element={<CreateTaskPage />} />
           <Route path="/tasks/:id" element={<TaskDetailsPage />} />
+          <Route path="/teams" element={<TeamsPage />} />
+
+          <Route element={<ProtectedRoute requiredRole={["admin", "manager"]} />}>
+            <Route path="/tasks/new" element={<CreateTaskPage />} />
+            <Route path="/create-task" element={<Navigate to="/tasks/new" replace />} />
+          </Route>
+
+          <Route element={<ProtectedRoute requiredRole="admin" />}>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/admin" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/users" element={<UsersPage />} />
+            <Route path="/users/new" element={<UserFormPage mode="create" />} />
+            <Route path="/users/:id/edit" element={<UserFormPage mode="edit" />} />
+          </Route>
           <Route path="/tasks/:id/edit" element={<EditTaskPage />} />
 
-          <Route path="/users" element={<UsersPage />} />
-          <Route path="/users/new" element={<UserFormPage mode="create" />} />
-          <Route path="/users/:id/edit" element={<UserFormPage mode="edit" />} />
-
           {/* Old links keep working */}
-          <Route path="/create-task" element={<Navigate to="/tasks/new" replace />} />
           <Route path="/employees" element={<Navigate to="/users" replace />} />
         </Route>
       </Route>

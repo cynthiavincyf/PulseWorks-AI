@@ -1,5 +1,5 @@
 import express from "express";
-import protect from "../middleware/auth.js";
+import protect, { authorizeRoles } from "../middleware/auth.js";
 import { handleTaskImagesUpload } from "../middleware/upload.js";
 import { addTaskImages, removeTaskImage } from "../controllers/taskImageController.js";
 import {
@@ -22,9 +22,9 @@ const checkId = (req, res, next) =>
 
 router.get("/", getTasks);
 router.get("/:id", getTaskById);
-router.post("/", createTask);
+router.post("/", authorizeRoles("admin", "manager"), createTask);
 router.put("/:id", updateTask);
-router.delete("/:id", deleteTask);
+router.delete("/:id", authorizeRoles("admin"), deleteTask);
 
 // Task images (Cloudinary)
 router.post("/:id/images", checkId, handleTaskImagesUpload, addTaskImages);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, ArrowUpRight, Users, Brain, Layers } from "lucide-react";
+import { Eye, EyeOff, ArrowUpRight, Users, Layers, CheckCircle2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,10 +16,10 @@ import AuthLayout from "@/components/AuthLayout";
 import { api } from "@/lib/api";
 
 const inputClass =
-  "h-12 border-[#DED4CB] bg-white text-[#292323] placeholder:text-[#A69A94] focus-visible:ring-[#7B1D20]";
-const labelClass = "text-sm font-medium text-[#413735]";
+  "h-11 rounded-xl border-[#E5DDD5] bg-[#FAF7F4] text-[#292323] placeholder:text-[#A69A94] focus-visible:bg-white focus-visible:ring-[#7B1D20]";
+const labelClass = "text-xs font-semibold uppercase tracking-wider text-[#413735]";
 const eyeClass =
-  "absolute right-3 top-1/2 -translate-y-1/2 text-[#887A74] transition hover:text-[#7B1D20]";
+  "absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#887A74] transition hover:text-[#7B1D20]";
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -34,6 +34,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
 
   const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  const strongLength = password.length >= 8;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -47,9 +48,9 @@ export default function RegisterPage() {
         method: "POST",
         body: { name: fullName.trim(), email: email.trim(), password },
       });
-      localStorage.setItem("token", data.token);
+      localStorage.removeItem("token");
       localStorage.setItem("user", JSON.stringify(data.user));
-      navigate("/dashboard");
+      navigate("/tasks");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -58,9 +59,9 @@ export default function RegisterPage() {
   };
 
   const highlights = [
-    { icon: Users, text: "Bring your team together" },
-    { icon: Brain, text: "Make smarter decisions" },
-    { icon: Layers, text: "Keep everything organised" },
+    { icon: Users, text: "Collaborate across shared tasks & teams" },
+    { icon: CheckCircle2, text: "Track status, priority & deadlines" },
+    { icon: Layers, text: "Keep everything organised in one place" },
   ];
 
   return (
@@ -76,27 +77,27 @@ export default function RegisterPage() {
           <span className="italic text-[#E8C8B9]">somewhere.</span>
         </>
       }
-      description="Create your space, bring your team together, and discover a more thoughtful way to get things done."
+      description="Create your employee account, join your team, and stay aligned on every task."
       footer={
-        <div className="space-y-5">
+        <div className="space-y-4">
           {highlights.map(({ icon: Icon, text }) => (
             <div key={text} className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10">
-                <Icon size={17} />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10">
+                <Icon size={15} />
               </div>
-              <span className="text-sm text-[#F0DCD5]">{text}</span>
+              <span className="text-xs text-[#F0DCD5]/90">{text}</span>
             </div>
           ))}
         </div>
       }
     >
-      <div className="mb-8">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#7B1D20]">
+      <div className="mb-7">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7B1D20]">
           Get started
         </p>
         <h2 className="font-serif text-4xl text-[#292323]">Create account.</h2>
-        <p className="mt-3 text-sm leading-6 text-[#776D68]">
-          Set up your account and make room for better work.
+        <p className="mt-2.5 text-sm leading-6 text-[#776D68]">
+          Set up your workspace account in seconds.
         </p>
       </div>
 
@@ -107,9 +108,9 @@ export default function RegisterPage() {
         </CardHeader>
 
         <CardContent className="p-0">
-          <form className="space-y-5" onSubmit={handleSubmit}>
+          <form className="space-y-4" onSubmit={handleSubmit}>
             {/* Full Name */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="fullname" className={labelClass}>Full Name</Label>
               <Input
                 id="fullname"
@@ -125,7 +126,7 @@ export default function RegisterPage() {
             </div>
 
             {/* Email */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="email" className={labelClass}>Email Address</Label>
               <Input
                 id="email"
@@ -141,14 +142,21 @@ export default function RegisterPage() {
             </div>
 
             {/* Password */}
-            <div className="space-y-2">
-              <Label htmlFor="password" className={labelClass}>Password</Label>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password" className={labelClass}>Password</Label>
+                {password.length > 0 && (
+                  <span className={`text-[11px] font-medium ${strongLength ? "text-emerald-700" : "text-[#9A7770]"}`}>
+                    {strongLength ? "8+ chars ✓" : `${password.length}/8 chars`}
+                  </span>
+                )}
+              </div>
               <div className="relative">
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
-                  placeholder="Create a password"
+                  placeholder="At least 8 characters"
                   required
                   minLength={8}
                   value={password}
@@ -161,13 +169,13 @@ export default function RegisterPage() {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   className={eyeClass}
                 >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </div>
 
             {/* Confirm Password */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="confirmPassword" className={labelClass}>
                 Confirm Password
               </Label>
@@ -183,7 +191,7 @@ export default function RegisterPage() {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   aria-invalid={mismatch}
                   className={`${inputClass} pr-12 ${
-                    mismatch ? "border-red-600 focus-visible:ring-red-600" : ""
+                    mismatch ? "border-red-500 focus-visible:ring-red-500" : ""
                   }`}
                 />
                 <button
@@ -196,7 +204,7 @@ export default function RegisterPage() {
                   }
                   className={eyeClass}
                 >
-                  {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
 
@@ -205,9 +213,9 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Server error (e.g. email already registered) */}
+            {/* Server error */}
             {error && (
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                 {error}
               </p>
             )}
@@ -215,19 +223,19 @@ export default function RegisterPage() {
             <Button
               type="submit"
               disabled={mismatch || loading}
-              className="h-12 w-full bg-[#7B1D20] text-white transition hover:bg-[#641619]"
+              className="mt-2 h-11 w-full rounded-xl bg-[#7B1D20] text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#641619] hover:shadow-md"
             >
               {loading ? "Creating account..." : "Create Account"}
               {!loading && <ArrowUpRight size={17} className="ml-2" />}
             </Button>
           </form>
 
-          <div className="mt-8 border-t border-[#DED4CB] pt-7 text-center">
+          <div className="mt-7 border-t border-[#EFEAE4] pt-6 text-center">
             <p className="text-sm text-[#776D68]">
               Already have an account?{" "}
               <Link
                 to="/login"
-                className="font-semibold text-[#7B1D20] transition hover:text-[#A13A3D]"
+                className="font-semibold text-[#7B1D20] transition hover:text-[#581215] hover:underline"
               >
                 Sign in
               </Link>

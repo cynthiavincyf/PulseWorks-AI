@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { initialsOf } from "@/lib/formatters";
 
-const ROLES = ["user", "manager", "admin"];
+const ROLES = ["employee", "manager", "admin"];
 
 // Same rules as the backend User model
 const buildSchema = (mode) =>
@@ -62,7 +62,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
       name: user?.name ?? "",
       email: user?.email ?? "",
       password: "",
-      role: user?.role ?? "user",
+      role: user?.role ?? "employee",
     },
   });
 
@@ -83,7 +83,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
   };
 
   const fieldClass =
-    "h-12 rounded-md border-[#DED4CB] bg-white text-[#292323] placeholder:text-[#A69B93] focus-visible:ring-2 focus-visible:ring-[#7B1D20]";
+    "h-11 rounded-lg border-[#E5DDD5] bg-[#FAF7F4] text-[#292323] placeholder:text-[#A69B93] focus-visible:ring-2 focus-visible:ring-[#7B1D20]";
   const labelClass = "text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B1D20]";
   const errorClass = "text-xs text-red-700";
 
@@ -91,7 +91,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
     <form
       noValidate
       onSubmit={handleSubmit(submit)}
-      className="mx-auto grid max-w-2xl grid-cols-1 gap-y-8 border border-[#CFC2B9] bg-[#FAF8F5] p-6 sm:p-8"
+      className="mx-auto grid max-w-2xl grid-cols-1 gap-y-7 rounded-2xl border border-[#E5DDD5] bg-white p-6 shadow-2xs sm:p-8"
     >
       <div className="flex items-center gap-4">
         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#7B1D20] text-base font-semibold text-white">
@@ -147,7 +147,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
             {ROLES.map((r) => (
               <label key={r} className="relative">
                 <input type="radio" value={r} className="peer sr-only" {...register("role")} />
-                <span className="flex cursor-pointer items-center justify-center rounded-md border border-[#DED4CB] bg-white px-4 py-3 text-sm capitalize text-[#443532] transition hover:border-[#7B1D20] peer-checked:border-[#7B1D20] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-[#7B1D20] peer-focus-visible:ring-offset-2">
+                <span className="flex cursor-pointer items-center justify-center rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] px-4 py-3 text-sm capitalize text-[#443532] transition hover:border-[#7B1D20] peer-checked:border-[#7B1D20] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-[#7B1D20] peer-focus-visible:ring-offset-2">
                   {r}
                 </span>
               </label>
@@ -158,7 +158,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
       )}
 
       {submitError && (
-        <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {submitError}
         </p>
       )}
@@ -167,7 +167,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="h-12 flex-1 rounded-md bg-[#7B1D20] text-white transition hover:bg-[#641619]"
+          className="h-11 flex-1 rounded-lg bg-[#7B1D20] text-white shadow-xs transition hover:bg-[#641619]"
         >
           {isSubmitting ? (
             <>
@@ -186,7 +186,7 @@ export default function UserForm({ mode = "create", user, isAdmin = false, onSub
             variant="outline"
             onClick={onCancel}
             disabled={isSubmitting}
-            className="h-12 rounded-md border-[#DED4CB] sm:w-32"
+            className="h-11 rounded-lg border-[#DED4CB] sm:w-32"
           >
             Cancel
           </Button>

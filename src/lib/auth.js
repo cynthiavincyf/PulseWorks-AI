@@ -1,13 +1,16 @@
-// Reads the logged-in user's id from the login token (JWT).
-// This is only used to decide which buttons to show.
-// The backend still checks permissions on every request.
-export function getCurrentUserId() {
+// Reads the logged-in user profile cached at login.
+// The JWT itself lives in an HttpOnly cookie that JavaScript cannot read.
+// The backend enforces authentication and RBAC on every request.
+export function getCurrentUser() {
   try {
-    const token = localStorage.getItem("token");
-    if (!token) return null;
-    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(payload)).id ?? null;
+    const user = JSON.parse(localStorage.getItem("user"));
+    return user && typeof user === "object" ? user : null;
   } catch {
     return null;
   }
+}
+
+export function getCurrentUserId() {
+  const user = getCurrentUser();
+  return user?.id ?? user?._id ?? null;
 }

@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { saltRounds } from "../config/authConfig.js";
 
-export const ROLES = ["user", "manager", "admin"];
+export const ROLES = ["employee", "manager", "admin"];
 
 const userSchema = new mongoose.Schema(
   {
@@ -30,7 +30,7 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: { values: ROLES, message: "Invalid role" },
-      default: "user",
+      default: "employee",
     },
     // Set only by the profile image upload API (not by PUT /api/users/:id)
     profileImage: {

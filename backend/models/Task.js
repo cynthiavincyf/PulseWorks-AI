@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 export const PRIORITIES = ["Low", "Medium", "High"];
 export const STATUSES = ["Pending", "In Progress", "Completed"];
 export const MAX_IMAGES = 5;
+export const MAX_ASSIGNEES = 10;
 
 const taskSchema = new mongoose.Schema(
   {
@@ -19,10 +20,20 @@ const taskSchema = new mongoose.Schema(
       trim: true,
       maxlength: [1000, "Description must be at most 1000 characters"],
     },
+    // One or more employees. Older tasks that stored a single ID are
+    // read as a list with one person, so nothing needs migrating.
     assignedTo: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: [true, "Assigned employee is required"],
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      validate: [
+        {
+          validator: (list) => list.length >= 1,
+          message: "Assign the task to at least one employee",
+        },
+        {
+          validator: (list) => list.length <= MAX_ASSIGNEES,
+          message: `A task can be assigned to at most ${MAX_ASSIGNEES} employees`,
+        },
+      ],
     },
     priority: {
       type: String,
@@ -39,6 +50,11 @@ const taskSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    team: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Team",
+      default: null,
     },
     // Images stored in Cloudinary. Set only by the task image upload API,
     // never by POST or PUT /api/tasks.

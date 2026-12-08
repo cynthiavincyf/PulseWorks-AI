@@ -1,22 +1,44 @@
 import jwt from "jsonwebtoken";
-import { jwtSecret } from "../config/authConfig.js";
+import User from "../models/User.js";
+import { cookieName, jwtSecret } from "../config/authConfig.js";
 
-// Protects a route: the request must have "Authorization: Bearer <token>"
-export default function protect(req, res, next) {
+// Verifies the JWT stored in the HttpOnly cookie (with Bearer fallback if sent).
+// Sets req.userId and req.userRole from the database on every request.
+export default async function protect(req, res, next) {
+  const cookieToken = req.cookies?.[cookieName];
   const header = req.headers.authorization || "";
-  const token = header.startsWith("Bearer ") ? header.split(" ")[1] : null;
-  if (!token) return res.status(401).json({ message: "Not authorised. Please log in." });
+  const bearerToken = header.startsWith("Bearer ") ? header.split(" ")[1] : null;
+  const token = cookieToken || bearerToken;
+
+  if (!token) {
+    return res.status(401).json({ message: "Not authorised. Please log in." });
+  }
 
   try {
-    const payload = jwt.verify(token, jwtSecret);
-    if (!payload.id) throw new Error("Token has no user ID");
-    req.userId = payload.id;
+    const { id } = jwt.verify(token, jwtSecret);
+    const user = await User.findById(id).select("role");
+    if (!user) {
+      return res.status(401).json({ message: "User no longer exists." });
+    }
+
+    req.userId = user._id;
+    req.userRole = user.role;
     next();
-  } catch (err) {
-    const message =
-      err.name === "TokenExpiredError"
-        ? "Session expired. Please log in again."
-        : "Invalid token. Please log in again.";
-    res.status(401).json({ message });
+  } catch {
+    res.status(401).json({ message: "Session expired or invalid token. Please log in again." });
   }
 }
+
+// Reusable RBAC authorization middleware.
+// Example: router.post("/", protect, authorizeRoles("admin", "manager"), createTask)
+export const authorizeRoles = (...allowedRoles) => (req, res, next) => {
+  if (!req.userRole || !allowedRoles.includes(req.userRole)) {
+    return res.status(403).json({
+      message: "Forbidden: you do not have permission to perform this action.",
+    });
+  }
+  next();
+};
+
+// Convenience alias for admin-only routes
+export const adminOnly = authorizeRoles("admin");
