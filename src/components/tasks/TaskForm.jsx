@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { initialsOf, formatDate, daysLeft } from "@/lib/formatters";
 import { getCurrentUser } from "@/lib/auth";
+import AiSummarizer from "@/components/ai/AiSummarizer";
 
 const priorities = [
   { value: "Low", dot: "bg-[#A69B93]" },
@@ -124,6 +125,7 @@ export default function TaskForm({
     register,
     handleSubmit,
     watch,
+    setvalue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
@@ -387,6 +389,13 @@ export default function TaskForm({
             className="min-h-32 w-full resize-y rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] p-3 text-sm text-[#292323] outline-none transition placeholder:text-[#A69B93] focus:ring-2 focus:ring-[#7B1D20]"
           />
           {errors.description && <p className={errorClass}>{errors.description.message}</p>}
+                    <AiSummarizer
+            text={values.description}
+            onUseSummary={(summary) =>
+              setValue("description", summary, { shouldDirty: true, shouldValidate: true })
+            }
+            className="mt-3"
+          />
         </div>
 
         {/* 03 ASSIGNED EMPLOYEE */}
