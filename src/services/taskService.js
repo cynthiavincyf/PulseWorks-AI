@@ -3,33 +3,49 @@ import { api } from "@/lib/api";
 // Must match the field name in the backend: upload.array("images", ...) in middleware/upload.js
 const IMAGE_FIELD = "images";
 
-// MongoDB shape -> shape the pages use
 const assignees = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
-const fromApi = (t) => ({
+const toQuery = (params = {}) => {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") query.set(key, value);
+  });
+  return query.toString();
+};
+
+export const fromApi = (t) => ({
   id: t._id,
   title: t.title,
   description: t.description,
   assignedTo: assignees(t.assignedTo).map((person) => person?._id ?? person),
   assignedNames: assignees(t.assignedTo).map((person) => person?.name).filter(Boolean),
-  // Backward-compatible display fields for existing components.
   assignedName: assignees(t.assignedTo).map((person) => person?.name ?? "Unassigned").join(", "),
   createdBy: t.createdBy?._id ?? t.createdBy ?? "",
   teamId: t.team?._id ?? t.team ?? "",
   teamName: t.team?.name ?? "",
+  projectId: t.project?._id ?? t.project ?? "",
+  projectName: t.project?.name ?? "",
   priority: t.priority,
-  dueDate: t.dueDate ? String(t.dueDate).slice(0, 10) : "", // "2026-12-05"
+  dueDate: t.dueDate ? String(t.dueDate).slice(0, 10) : "",
   status: t.status,
   images: (t.images ?? []).map((img) => ({ id: img._id, url: img.url })),
+  comments: (t.comments ?? []).map((c) => ({
+    id: c._id,
+    text: c.text,
+    createdAt: c.createdAt,
+    author: c.author && typeof c.author === "object"
+      ? { id: c.author._id, name: c.author.name, role: c.author.role }
+      : { id: c.author, name: "Member", role: "employee" },
+  })),
 });
 
-// Shape the pages use -> only the fields the backend accepts
-const toApi = ({ title, description, assignedTo, teamId, teamName, priority, dueDate, status }) => ({
+const toApi = ({ title, description, assignedTo, project, teamId, teamName, priority, dueDate, status }) => ({
   title,
   description,
   ...(assignedTo !== undefined
     ? { assignedTo: Array.isArray(assignedTo) ? assignedTo : assignedTo ? [assignedTo] : [] }
     : {}),
+  ...(project !== undefined ? { project } : {}),
   ...(teamId !== undefined ? { teamId } : {}),
   ...(teamName !== undefined ? { teamName } : {}),
   priority,
@@ -38,6 +54,11 @@ const toApi = ({ title, description, assignedTo, teamId, teamName, priority, due
 });
 
 export const getTasks = async () => (await api("/tasks")).map(fromApi);
+
+export const getTasksPage = async (params) => {
+  const res = await api(`/tasks?${toQuery(params)}`);
+  return { ...res, data: (res.data || []).map(fromApi) };
+};
 
 export const getTaskById = async (id) => fromApi(await api(`/tasks/${id}`));
 
@@ -49,7 +70,6 @@ export const updateTask = async (id, updates) =>
 
 export const deleteTask = (id) => api(`/tasks/${id}`, { method: "DELETE" });
 
-// Upload one or more images to an existing task (max 5 per task, 2 MB each)
 export const addTaskImages = async (taskId, files) => {
   const formData = new FormData();
   files.forEach((file) => formData.append(IMAGE_FIELD, file));
@@ -63,6 +83,8 @@ export const addTaskImages = async (taskId, files) => {
   );
 };
 
-// Delete one image from a task
 export const removeTaskImage = async (taskId, imageId) =>
   fromApi(await api(`/tasks/${taskId}/images/${imageId}`, { method: "DELETE" }));
+
+export const addTaskComment = async (taskId, text) =>
+  fromApi(await api(`/tasks/${taskId}/comments`, { method: "POST", body: { text } }));

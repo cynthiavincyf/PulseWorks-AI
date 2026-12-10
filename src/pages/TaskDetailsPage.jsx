@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Layers, Pencil, Trash2, User, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Layers, MessageSquare, Pencil, Send, Trash2, User, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, LoadingState } from "@/components/common/States";
 import PriorityBadge from "@/components/tasks/PriorityBadge";
 import StatusBadge from "@/components/tasks/StatusBadge";
 import { daysLeft, formatDate, initialsOf } from "@/lib/formatters";
 import { getCurrentUser } from "@/lib/auth";
-import { deleteTask, getTaskById, removeTaskImage } from "@/services/taskService";
+import { connectSocket } from "@/lib/socket";
+import { addTaskComment, deleteTask, getTaskById, removeTaskImage } from "@/services/taskService";
 
-const progressByStatus = { Pending: 12, "In Progress": 55, Completed: 100 };
+const progressByStatus = { Pending: 12, "In Progress": 45, "In Review": 80, Completed: 100 };
 
 export default function TaskDetailsPage() {
   const { id } = useParams();
@@ -33,6 +35,9 @@ export default function TaskDetailsPage() {
   const [imageToRemove, setImageToRemove] = useState(null);
   const [removingImage, setRemovingImage] = useState(false);
   const [imageError, setImageError] = useState("");
+  const [commentText, setCommentText] = useState("");
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentError, setCommentError] = useState("");
 
   const loadTask = useCallback(async () => {
     setLoading(true);
@@ -48,7 +53,44 @@ export default function TaskDetailsPage() {
 
   useEffect(() => {
     loadTask();
-  }, [loadTask]);
+
+    const socket = connectSocket();
+    if (!socket) return;
+
+    const onTaskComment = (payload) => {
+      if (!payload || String(payload.taskId) !== String(id)) return;
+      loadTask();
+    };
+    const onActivity = (act) => {
+      if (String(act?.targetTask?._id ?? act?.targetTask) === String(id)) {
+        loadTask();
+      }
+    };
+
+    socket.on("task:comment", onTaskComment);
+    socket.on("activity:new", onActivity);
+    return () => {
+      socket.off("task:comment", onTaskComment);
+      socket.off("activity:new", onActivity);
+    };
+  }, [loadTask, id]);
+
+  const handleAddComment = async (e) => {
+    e.preventDefault();
+    const trimmed = commentText.trim();
+    if (!trimmed) return;
+    setPostingComment(true);
+    setCommentError("");
+    try {
+      const updated = await addTaskComment(id, trimmed);
+      setTask(updated);
+      setCommentText("");
+    } catch (err) {
+      setCommentError(err.message || "Could not post comment.");
+    } finally {
+      setPostingComment(false);
+    }
+  };
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -126,6 +168,14 @@ export default function TaskDetailsPage() {
                   <p className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#7B1D20]/20 bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#7B1D20]">
                     <Layers size={11} /> Team: {task.teamName}
                   </p>
+                )}
+                {task.projectName && (
+                  <Link
+                    to={`/projects/${task.projectId}`}
+                    className="ml-1.5 mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#E5DDD5] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#443532] hover:border-[#7B1D20] hover:text-[#7B1D20]"
+                  >
+                    Project: {task.projectName}
+                  </Link>
                 )}
               </div>
             </div>
@@ -218,6 +268,71 @@ export default function TaskDetailsPage() {
                 View only — you can only update tasks permitted for your account.
               </p>
             )}
+          </div>
+
+          {/* COMMENTS & UPDATES */}
+          <div className="border-t border-[#E5DDD5] bg-[#FAF7F4] p-6 sm:p-8">
+            <div className="flex items-center gap-2 text-[#7B1D20]">
+              <MessageSquare size={16} />
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em]">
+                Comments & updates ({task.comments?.length ?? 0})
+              </p>
+            </div>
+
+            <form onSubmit={handleAddComment} className="mt-4 flex gap-2.5">
+              <Input
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Post an update or comment on this task..."
+                aria-label="Add task comment"
+                className="h-10 flex-1 rounded-lg border-[#E5DDD5] bg-white text-sm text-[#292323]"
+              />
+              <Button
+                type="submit"
+                disabled={postingComment || !commentText.trim()}
+                className="h-10 rounded-lg bg-[#7B1D20] px-4 text-xs text-white hover:bg-[#641619]"
+              >
+                <Send size={14} className="mr-1.5" />
+                {postingComment ? "Sending..." : "Post"}
+              </Button>
+            </form>
+
+            {commentError && (
+              <p role="alert" className="mt-2 text-xs text-red-700">
+                {commentError}
+              </p>
+            )}
+
+            <div className="mt-5 space-y-3">
+              {(!task.comments || task.comments.length === 0) ? (
+                <p className="text-xs text-[#746967]">No comments yet. Start the conversation.</p>
+              ) : (
+                task.comments.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex items-start gap-3 rounded-xl border border-[#E5DDD5] bg-white p-3.5"
+                  >
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#7B1D20] text-[10px] font-semibold text-white">
+                      {initialsOf(c.author?.name || "U")}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-[#292323]">
+                          {c.author?.name || "Team member"}
+                        </span>
+                        <span className="rounded-full bg-[#F4EFEA] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[#746967]">
+                          {c.author?.role || "member"}
+                        </span>
+                        <span className="ml-auto text-[11px] text-[#9A7770]">
+                          {c.createdAt ? new Date(c.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-6 text-[#443532]">{c.text}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

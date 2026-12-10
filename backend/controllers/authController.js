@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { disconnectUserSockets } from "../config/socket.js";
 import {
   jwtSecret,
   jwtExpiresIn,
@@ -70,6 +71,11 @@ export const login = async (req, res) => {
     // Same message for a wrong email and a wrong password, so attackers learn nothing
     if (!user || !(await user.comparePassword(password)))
       return res.status(401).json({ message: "Incorrect email or password." });
+        // The password was right, but an admin has deactivated this account
+    if (user.isActive === false)
+      return res
+        .status(403)
+        .json({ message: "Your account has been deactivated. Please contact an administrator." });
 
     sendLoginCookie(res, user);
   } catch (err) {
@@ -78,7 +84,17 @@ export const login = async (req, res) => {
 };
 
 // POST /api/auth/logout
-export const logout = (req, res) => {
+export const logout = async (req, res) => {
+  // Disconnect any active Socket.IO connections for this user before clearing the cookie
+  const token = req.cookies?.[cookieName];
+  if (token) {
+    try {
+      const { id } = jwt.verify(token, jwtSecret);
+      await disconnectUserSockets(id);
+    } catch {
+      // Ignore expired/invalid token during logout
+    }
+  }
   // Must use the same options as when the cookie was set, or the browser keeps it
   res.clearCookie(cookieName, cookieOptions);
   res.json({ message: "Logged out" });

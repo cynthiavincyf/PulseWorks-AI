@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 export const PRIORITIES = ["Low", "Medium", "High"];
-export const STATUSES = ["Pending", "In Progress", "Completed"];
+export const STATUSES = ["Pending", "In Progress", "In Review", "Completed"];
 export const MAX_IMAGES = 5;
 export const MAX_ASSIGNEES = 10;
 
@@ -43,8 +43,16 @@ const taskSchema = new mongoose.Schema(
     dueDate: { type: Date, required: [true, "Due date is required"] },
     status: {
       type: String,
-      enum: { values: STATUSES, message: "Status must be Pending, In Progress or Completed" },
+      enum: {
+        values: STATUSES,
+        message: "Status must be Pending, In Progress, In Review or Completed",
+      },
       default: "Pending",
+    },
+    project: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -70,6 +78,25 @@ const taskSchema = new mongoose.Schema(
         (list) => list.length <= MAX_IMAGES,
         `A task can have at most ${MAX_IMAGES} images`,
       ],
+    },
+    comments: {
+      type: [
+        {
+          text: {
+            type: String,
+            required: [true, "Comment text is required"],
+            trim: true,
+            maxlength: [1000, "Comment must be at most 1000 characters"],
+          },
+          author: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+          },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
     },
   },
   { timestamps: true }

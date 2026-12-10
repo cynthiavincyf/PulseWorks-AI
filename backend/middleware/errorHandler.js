@@ -1,3 +1,5 @@
+import logger from "../utils/logger.js";
+
 // Used for any URL that no route handles
 export const notFound = (req, res) => {
   res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
@@ -35,6 +37,6 @@ export const errorHandler = (err, req, res, next) => {
   }
 
   // Anything else: log it for the developer, hide details from the client
-  console.error(err);
+  logger.error("Unhandled error", { message: err.message, stack: err.stack, url: req.originalUrl });
   res.status(500).json({ message: "Internal server error" });
 };

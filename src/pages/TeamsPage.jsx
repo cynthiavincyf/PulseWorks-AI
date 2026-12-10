@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, Check, Layers, Pencil, Plus, RefreshCw, Trash2, Users, X } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  Crown,
+  FolderKanban,
+  Layers,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +29,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatDate, initialsOf } from "@/lib/formatters";
 import useUsers from "@/hooks/useUsers";
 import { getTasks } from "@/services/taskService";
-import { createTeam, deleteTeam, getTeams, updateTeam } from "@/services/teamService";
+import {
+  addTeamMember,
+  createTeam,
+  deleteTeam,
+  getTeams,
+  removeTeamMember,
+  updateTeam,
+} from "@/services/teamService";
 
 export default function TeamsPage() {
   const me = getCurrentUser();
@@ -25,6 +46,7 @@ export default function TeamsPage() {
 
   const [teams, setTeams] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const { users } = useUsers(canManageTeams);
@@ -33,14 +55,21 @@ export default function TeamsPage() {
   const [editingTeam, setEditingTeam] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [leaderId, setLeaderId] = useState("");
   const [memberIds, setMemberIds] = useState([]);
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+
+  const [memberPick, setMemberPick] = useState({});
+  const [memberActionError, setMemberActionError] = useState("");
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const employees = useMemo(() => users.filter((u) => u.role === "employee"), [users]);
+  const assignableUsers = useMemo(
+    () => users.filter((u) => u.isActive !== false && (u.role === "employee" || u.role === "manager")),
+    [users]
+  );
   const sharedTasks = useMemo(
     () => tasks.filter((t) => Array.isArray(t.assignedTo) && t.assignedTo.length >= 2),
     [tasks]
@@ -51,7 +80,7 @@ export default function TeamsPage() {
     setError("");
     try {
       const [loadedTeams, loadedTasks] = await Promise.all([
-        getTeams(),
+        getTeams(search.trim()),
         canManageTeams ? getTasks().catch(() => []) : Promise.resolve([]),
       ]);
       setTeams(loadedTeams);
@@ -61,10 +90,13 @@ export default function TeamsPage() {
     } finally {
       setLoading(false);
     }
-  }, [canManageTeams]);
+  }, [canManageTeams, search]);
 
   useEffect(() => {
-    loadAll();
+    const timer = setTimeout(() => {
+      loadAll();
+    }, 250);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   const resetForm = () => {
@@ -72,6 +104,7 @@ export default function TeamsPage() {
     setEditingTeam(null);
     setName("");
     setDescription("");
+    setLeaderId("");
     setMemberIds([]);
     setSelectedTaskIds([]);
     setFormError("");
@@ -86,6 +119,7 @@ export default function TeamsPage() {
     setEditingTeam(team);
     setName(team.name || "");
     setDescription(team.description || "");
+    setLeaderId(team.leader?._id ?? team.leader ?? "");
     setMemberIds((team.members || []).map((m) => String(m?._id ?? m)));
     setSelectedTaskIds((team.tasks || []).map((t) => String(t._id ?? t.id)));
     setFormError("");
@@ -117,8 +151,8 @@ export default function TeamsPage() {
       setFormError("Team name must be at least 2 characters.");
       return;
     }
-    if (memberIds.length < 2 && selectedTaskIds.length === 0) {
-      setFormError("Select at least two employees or a shared task (with 2+ employees).");
+    if (memberIds.length === 0 && !leaderId && selectedTaskIds.length === 0) {
+      setFormError("Select at least one team member or assign a team leader.");
       return;
     }
 
@@ -127,6 +161,7 @@ export default function TeamsPage() {
       const payload = {
         name: name.trim(),
         description: description.trim(),
+        leaderId: leaderId || null,
         memberIds,
         taskIds: selectedTaskIds,
       };
@@ -141,6 +176,29 @@ export default function TeamsPage() {
       setFormError(err.message || "Could not save the team.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAddMember = async (teamId) => {
+    const userId = memberPick[teamId];
+    if (!userId) return;
+    setMemberActionError("");
+    try {
+      await addTeamMember(teamId, userId);
+      setMemberPick((prev) => ({ ...prev, [teamId]: "" }));
+      await loadAll();
+    } catch (err) {
+      setMemberActionError(err.message || "Could not add team member.");
+    }
+  };
+
+  const handleRemoveMember = async (teamId, userId) => {
+    setMemberActionError("");
+    try {
+      await removeTeamMember(teamId, userId);
+      await loadAll();
+    } catch (err) {
+      setMemberActionError(err.message || "Could not remove team member.");
     }
   };
 
@@ -162,12 +220,12 @@ export default function TeamsPage() {
     <>
       <PageHeader
         eyebrow="Workspace / Teams"
-        title="Shared"
-        accent="teams."
+        title="Team"
+        accent="directory."
         description={
-          isAdmin
-            ? "Group employees who share the same tasks into dedicated teams."
-            : "Teams formed from shared task assignments across your organization."
+          canManageTeams
+            ? "Create teams, assign team leaders, and manage team members without duplicates."
+            : "Teams you lead or collaborate in across projects."
         }
       >
         <Button
@@ -197,7 +255,29 @@ export default function TeamsPage() {
         )}
       </PageHeader>
 
-      {/* Admin / Manager Create / Edit Team Form */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E5DDD5] bg-white p-3.5 shadow-2xs">
+        <div className="relative w-full sm:max-w-xs">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9A7770]" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search teams by name..."
+            aria-label="Search teams"
+            className="h-10 rounded-lg border-[#E5DDD5] bg-[#FAF7F4] pl-9 text-sm text-[#292323]"
+          />
+        </div>
+        <span className="text-xs text-[#746967]">
+          {teams.length} team{teams.length === 1 ? "" : "s"}
+        </span>
+      </div>
+
+      {memberActionError && (
+        <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          {memberActionError}
+        </p>
+      )}
+
+      {/* Create / Edit Team Form */}
       {canManageTeams && showForm && (
         <form
           onSubmit={handleSave}
@@ -224,6 +304,25 @@ export default function TeamsPage() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="teamLeader" className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B1D20]">
+                Team leader (optional)
+              </Label>
+              <select
+                id="teamLeader"
+                value={leaderId}
+                onChange={(e) => setLeaderId(e.target.value)}
+                className="h-11 w-full rounded-lg border border-[#DED4CB] bg-[#FAF7F4] px-3 text-sm text-[#292323]"
+              >
+                <option value="">No leader assigned</option>
+                {assignableUsers.map((u) => (
+                  <option key={u._id} value={u._id}>
+                    {u.name} ({u.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="teamDesc" className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B1D20]">
                 Description (optional)
               </Label>
@@ -240,7 +339,7 @@ export default function TeamsPage() {
           {sharedTasks.length > 0 && (
             <div className="space-y-2.5">
               <Label className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B1D20]">
-                Link shared tasks (2+ employees on the same task)
+                Link shared tasks (optional)
               </Label>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {sharedTasks.map((t) => {
@@ -272,10 +371,10 @@ export default function TeamsPage() {
 
           <div className="space-y-2.5">
             <Label className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B1D20]">
-              Team members (minimum 2 employees)
+              Team members
             </Label>
             <div className="grid gap-2.5 sm:grid-cols-3">
-              {employees.map((emp) => {
+              {assignableUsers.map((emp) => {
                 const selected = memberIds.includes(emp._id);
                 return (
                   <button
@@ -332,8 +431,8 @@ export default function TeamsPage() {
       {!loading && error && <ErrorState message={error} onRetry={loadAll} />}
 
       {!loading && !error && teams.length === 0 && (
-        <EmptyState message="No teams have been created yet.">
-          {isAdmin && (
+        <EmptyState message={search ? "No teams match your search." : "No teams have been created yet."}>
+          {canManageTeams && !search && (
             <Button onClick={openCreate} className="rounded-lg bg-[#7B1D20] text-white hover:bg-[#641619]">
               Create first team
             </Button>
@@ -347,6 +446,9 @@ export default function TeamsPage() {
             const isMember = (team.members || []).some(
               (m) => String(m?._id ?? m) === String(myId)
             );
+            const memberIdSet = new Set((team.members || []).map((m) => String(m?._id ?? m)));
+            const availableToAdd = assignableUsers.filter((u) => !memberIdSet.has(String(u._id)));
+
             return (
               <Card
                 key={team._id}
@@ -360,7 +462,7 @@ export default function TeamsPage() {
                           <Layers size={17} />
                         </span>
                         <h2 className="font-serif text-2xl text-[#292323]">{team.name}</h2>
-                        {!isAdmin && isMember && (
+                        {!canManageTeams && isMember && (
                           <span className="rounded-full bg-[#7B1D20] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
                             Your team
                           </span>
@@ -369,9 +471,14 @@ export default function TeamsPage() {
                       {team.description && (
                         <p className="mt-2 text-xs leading-5 text-[#746967]">{team.description}</p>
                       )}
+                      {team.leader && (
+                        <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                          <Crown size={11} /> Leader: {team.leader.name}
+                        </p>
+                      )}
                     </div>
 
-                    {(canManageTeams) && (
+                    {canManageTeams && (
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => openEdit(team)}
@@ -402,7 +509,7 @@ export default function TeamsPage() {
                       {(team.members || []).map((m) => (
                         <div
                           key={m._id}
-                          className="inline-flex items-center gap-2 rounded-full border border-[#E5DDD5] bg-[#FAF7F4] py-1 pl-1 pr-3 text-xs"
+                          className="inline-flex items-center gap-2 rounded-full border border-[#E5DDD5] bg-[#FAF7F4] py-1 pl-1 pr-2.5 text-xs"
                         >
                           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#7B1D20] text-[10px] font-semibold text-white">
                             {initialsOf(m.name)}
@@ -411,19 +518,78 @@ export default function TeamsPage() {
                             {m.name}
                             {String(m._id) === String(myId) && " (you)"}
                           </span>
+                          {canManageTeams && (team.members?.length ?? 0) > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMember(team._id, m._id)}
+                              aria-label={`Remove ${m.name}`}
+                              className="rounded-full p-0.5 text-[#8A7B75] hover:bg-red-50 hover:text-red-700"
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
+
+                    {canManageTeams && availableToAdd.length > 0 && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <select
+                          value={memberPick[team._id] || ""}
+                          onChange={(e) =>
+                            setMemberPick((prev) => ({ ...prev, [team._id]: e.target.value }))
+                          }
+                          aria-label={`Add member to ${team.name}`}
+                          className="h-9 rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] px-3 text-xs text-[#292323]"
+                        >
+                          <option value="">Add employee to team...</option>
+                          {availableToAdd.map((u) => (
+                            <option key={u._id} value={u._id}>
+                              {u.name} ({u.role})
+                            </option>
+                          ))}
+                        </select>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => handleAddMember(team._id)}
+                          disabled={!memberPick[team._id]}
+                          className="h-9 rounded-lg border-[#DED4CB] px-3 text-xs text-[#7B1D20]"
+                        >
+                          <UserPlus size={13} className="mr-1.5" /> Add
+                        </Button>
+                      </div>
+                    )}
                   </div>
+
+                  {/* Linked projects */}
+                  {team.projects?.length > 0 && (
+                    <div>
+                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#9A7770]">
+                        Projects ({team.projects.length})
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {team.projects.map((p) => (
+                          <Link
+                            key={p._id}
+                            to={`/projects/${p._id}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DDD5] bg-[#FAF7F4] px-3 py-1 text-xs font-medium text-[#292323] hover:border-[#7B1D20] hover:text-[#7B1D20]"
+                          >
+                            <FolderKanban size={12} className="text-[#7B1D20]" /> {p.name}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Shared tasks */}
                   <div>
                     <p className="mb-2.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#9A7770]">
-                      Shared tasks ({team.tasks?.length ?? 0})
+                      Team tasks ({team.tasks?.length ?? 0})
                     </p>
                     {(!team.tasks || team.tasks.length === 0) ? (
                       <p className="rounded-xl bg-[#FAF7F4] p-3 text-xs text-[#746967]">
-                        No shared tasks linked yet.
+                        No tasks linked yet.
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -460,7 +626,7 @@ export default function TeamsPage() {
         title="Delete this team?"
         message={
           toDelete
-            ? `"${toDelete.name}" will be removed. Its tasks will remain, just without a team assignment.`
+            ? `"${toDelete.name}" will be removed. Its tasks and projects will remain.`
             : ""
         }
         loading={deleting}

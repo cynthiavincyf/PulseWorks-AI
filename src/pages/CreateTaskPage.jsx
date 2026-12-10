@@ -6,6 +6,7 @@ import { ErrorState, LoadingState } from "@/components/common/States";
 import TaskForm from "@/components/tasks/TaskForm";
 import useUsers from "@/hooks/useUsers";
 import { addTaskImages, createTask } from "@/services/taskService";
+import { getProjects } from "@/services/projectService";
 import { getTeams } from "@/services/teamService";
 
 export default function CreateTaskPage() {
@@ -13,8 +14,12 @@ export default function CreateTaskPage() {
   const [searchParams] = useSearchParams();
   const { users, loading, error, reload } = useUsers();
   const [teams, setTeams] = useState([]);
+  const [projects, setProjects] = useState([]);
 
-  const employees = useMemo(() => users.filter((u) => u.role === "employee"), [users]);
+  const employees = useMemo(
+    () => users.filter((u) => u.role === "employee" || u.role === "manager"),
+    [users]
+  );
   const initialAssignees = useMemo(() => {
     const single = searchParams.get("assignee");
     const many = searchParams.get("assignees");
@@ -23,35 +28,32 @@ export default function CreateTaskPage() {
     if (many) list.push(...many.split(",").map((v) => v.trim()).filter(Boolean));
     return [...new Set(list)];
   }, [searchParams]);
+  const initialProjectId = searchParams.get("projectId") || "";
 
-  const loadTeams = useCallback(async () => {
-    try {
-      setTeams(await getTeams());
-    } catch {
-      setTeams([]);
-    }
+  const loadRefs = useCallback(async () => {
+    const [loadedTeams, loadedProjects] = await Promise.all([
+      getTeams().catch(() => []),
+      getProjects().catch(() => []),
+    ]);
+    setTeams(loadedTeams);
+    setProjects(loadedProjects);
   }, []);
 
   useEffect(() => {
-    loadTeams();
-  }, [loadTeams]);
+    loadRefs();
+  }, [loadRefs]);
 
-  // Remembers what happened, so onDone knows where to go
   const outcome = useRef({ taskId: null, notice: "" });
 
   const handleSubmit = async (data, files = []) => {
     outcome.current = { taskId: null, notice: "" };
-
-    // 1. Create the task. If this fails, the form shows the error and nothing is saved.
     const task = await createTask(data);
     outcome.current.taskId = task.id;
 
-    // 2. Upload the images to the new task
     if (files.length > 0) {
       try {
         await addTaskImages(task.id, files);
       } catch (err) {
-        // The task already exists, so do not make the user submit again
         outcome.current.notice = `The task was created, but the images could not be uploaded: ${err.message}`;
       }
     }
@@ -61,6 +63,8 @@ export default function CreateTaskPage() {
     const { taskId, notice } = outcome.current;
     if (notice && taskId) {
       navigate(`/tasks/${taskId}`, { state: { notice } });
+    } else if (initialProjectId) {
+      navigate(`/projects/${initialProjectId}`);
     } else {
       navigate("/tasks");
     }
@@ -72,7 +76,7 @@ export default function CreateTaskPage() {
         eyebrow="Workspace / Assign task"
         title="Assign a"
         accent="new task."
-        description="Assign work to one or more employees. Select 2+ employees to group them into a team."
+        description="Assign work to employees, link a project, and optionally group 2+ assignees into a team."
       />
       {loading && <LoadingState text="Loading employees..." />}
       {!loading && error && <ErrorState message={error} onRetry={reload} />}
@@ -81,10 +85,12 @@ export default function CreateTaskPage() {
           mode="create"
           employees={employees}
           teams={teams}
+          projects={projects}
           initialAssignees={initialAssignees}
+          initialProjectId={initialProjectId}
           onSubmit={handleSubmit}
           onDone={handleDone}
-          onCancel={() => navigate("/tasks")}
+          onCancel={() => navigate(initialProjectId ? `/projects/${initialProjectId}` : "/tasks")}
         />
       )}
     </>

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
+  FolderKanban,
   ListTodo,
   UserCheck,
   Users,
@@ -15,23 +16,29 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import NotificationBell from "@/components/notifications/NotificationBell";
 import { api } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
+import { connectSocket, disconnectSocket } from "@/lib/socket";
 
 const employeeNav = [
   {
-    label: "All Tasks",
-    icon: ListTodo,
-    to: "/tasks",
-    match: (p, s) =>
-      (p === "/tasks" && new URLSearchParams(s).get("scope") !== "mine") ||
-      (p.startsWith("/tasks/") && p !== "/tasks/new"),
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    to: "/dashboard",
+    match: (p) => p === "/dashboard",
+  },
+  {
+    label: "Projects",
+    icon: FolderKanban,
+    to: "/projects",
+    match: (p) => p.startsWith("/projects"),
   },
   {
     label: "My Tasks",
-    icon: UserCheck,
-    to: "/tasks?scope=mine",
-    match: (p, s) => p === "/tasks" && new URLSearchParams(s).get("scope") === "mine",
+    icon: ListTodo,
+    to: "/tasks",
+    match: (p) => p.startsWith("/tasks") && p !== "/tasks/new",
   },
   {
     label: "Teams",
@@ -43,7 +50,19 @@ const employeeNav = [
 
 const managerNav = [
   {
-    label: "All Tasks",
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    to: "/dashboard",
+    match: (p) => p === "/dashboard",
+  },
+  {
+    label: "Projects",
+    icon: FolderKanban,
+    to: "/projects",
+    match: (p) => p.startsWith("/projects"),
+  },
+  {
+    label: "Tasks",
     icon: ListTodo,
     to: "/tasks",
     match: (p, s) =>
@@ -68,14 +87,26 @@ const managerNav = [
     to: "/teams",
     match: (p) => p.startsWith("/teams"),
   },
+  {
+    label: "Employees",
+    icon: Users,
+    to: "/users",
+    match: (p) => p.startsWith("/users"),
+  },
 ];
 
 const adminNav = [
   {
-    label: "Admin Dashboard",
+    label: "Dashboard",
     icon: LayoutDashboard,
     to: "/dashboard",
     match: (p) => p === "/dashboard",
+  },
+  {
+    label: "Projects",
+    icon: FolderKanban,
+    to: "/projects",
+    match: (p) => p.startsWith("/projects"),
   },
   {
     label: "All Tasks",
@@ -90,28 +121,30 @@ const adminNav = [
     match: (p) => p === "/tasks/new",
   },
   {
-    label: "Employees",
-    icon: Users,
-    to: "/users",
-    match: (p) => p.startsWith("/users"),
-  },
-  {
     label: "Teams",
     icon: Layers,
     to: "/teams",
     match: (p) => p.startsWith("/teams"),
   },
+  {
+    label: "Users",
+    icon: Users,
+    to: "/users",
+    match: (p) => p.startsWith("/users"),
+  },
 ];
 
 function breadcrumb(p, s) {
-  if (p === "/dashboard") return "Admin Dashboard";
+  if (p === "/dashboard") return "Dashboard";
+  if (p === "/projects") return "Projects";
+  if (p.startsWith("/projects/")) return "Projects / Details";
   if (p === "/tasks" && new URLSearchParams(s).get("scope") === "mine") return "My Tasks";
-  if (p === "/tasks") return "All Tasks";
+  if (p === "/tasks") return "Tasks";
   if (p === "/tasks/new") return "Assign Task";
   if (p === "/teams") return "Teams";
-  if (p === "/users") return "Employees";
-  if (p === "/users/new") return "Employees / New user";
-  if (p.startsWith("/users/")) return "Employees / Edit user";
+  if (p === "/users") return "Users";
+  if (p === "/users/new") return "Users / New user";
+  if (p.startsWith("/users/")) return "Users / Edit user";
   if (p.endsWith("/edit")) return "Tasks / Edit";
   if (p.startsWith("/tasks/")) return "Tasks / Details";
   return "";
@@ -126,7 +159,13 @@ export default function AppLayout() {
   const isManager = user?.role === "manager";
   const nav = isAdmin ? adminNav : isManager ? managerNav : employeeNav;
 
+  useEffect(() => {
+    connectSocket();
+    return () => disconnectSocket();
+  }, []);
+
   const handleLogout = async () => {
+    disconnectSocket();
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {
@@ -251,6 +290,8 @@ export default function AppLayout() {
                 </Link>
               </Button>
             )}
+
+            <NotificationBell />
 
             <div className="flex items-center gap-3 rounded-full border border-[#E5DDD5] bg-white py-1 pl-3.5 pr-1.5 shadow-2xs">
               <div className="hidden text-right sm:block">

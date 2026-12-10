@@ -16,9 +16,16 @@ export default async function protect(req, res, next) {
 
   try {
     const { id } = jwt.verify(token, jwtSecret);
-    const user = await User.findById(id).select("role");
+    const user = await User.findById(id).select("role isActive");
     if (!user) {
       return res.status(401).json({ message: "User no longer exists." });
+    }
+
+    // A deactivated account stops working immediately, even with a valid cookie
+    if (user.isActive === false) {
+      return res
+        .status(403)
+        .json({ message: "Your account has been deactivated. Please contact an administrator." });
     }
 
     req.userId = user._id;

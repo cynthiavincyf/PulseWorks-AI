@@ -37,7 +37,7 @@ export default function LoginPage() {
       });
       localStorage.removeItem("token");
       localStorage.setItem("user", JSON.stringify(data.user));
-      navigate(data.user.role === "admin" ? "/dashboard" : "/tasks");
+      navigate("/dashboard");
     } catch (err) {
       setError(err.message);
     } finally {

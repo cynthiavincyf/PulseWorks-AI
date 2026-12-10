@@ -6,6 +6,7 @@ const FOLDER = "pulseworks/task-images";
 const POPULATE = [
   { path: "assignedTo", select: "name email" },
   { path: "team", select: "name members" },
+  { path: "project", select: "name status" },
 ];
 
 const isValidId = (id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id);

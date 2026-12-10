@@ -1,5 +1,8 @@
-import User from "../models/User.js";
+import User, { ROLES } from "../models/User.js";
 import cloudinary from "../config/CloudinaryConfig.js";
+import { disconnectUserSockets } from "../config/socket.js";
+import { getActiveAdminIds, recordAndEmitActivity } from "../utils/notify.js";
+import { allPlainText, escapeRegex, pageInfo, parsePagination } from "../utils/query.js";
 
 const isValidId = (id) => typeof id === "string" && /^[a-f\d]{24}$/i.test(id);
 
@@ -19,6 +22,7 @@ const handleError = (err, res) => {
 const isAdminRequest = (req) => req.userRole === "admin";
 
 // Only these fields can be set by the client. "role" is allowed for admins only.
+// "isActive" is NOT here: it can only change through PUT /api/users/:id/status.
 const pickFields = (body = {}, isAdmin = false) => {
   const data = {};
   for (const field of ["name", "email", "password"]) {
@@ -31,19 +35,76 @@ const pickFields = (body = {}, isAdmin = false) => {
 // Every value must be plain text. This blocks operator injection like {"$gt": ""}
 const allText = (data) => Object.values(data).every((v) => typeof v === "string");
 
+// Builds the database filter from ?search=&role=&status=active|inactive
+const buildUserFilter = (query) => {
+  const { search, role, status } = query;
+  if (!allPlainText({ search, role, status })) return { error: "Invalid filter" };
+
+  const filter = {};
+
+  if (role) {
+    if (!ROLES.includes(role)) return { error: "Invalid role filter" };
+    filter.role = role;
+  }
+
+  if (status) {
+    if (!["active", "inactive"].includes(status)) return { error: "Status filter must be active or inactive" };
+    // Older accounts have no isActive value stored, and they count as active
+    filter.isActive = status === "active" ? { $ne: false } : false;
+  }
+
+  if (search && search.trim()) {
+    if (search.length > 100) return { error: "Search text is too long" };
+    const pattern = new RegExp(escapeRegex(search.trim()), "i");
+    filter.$or = [{ name: pattern }, { email: pattern }];
+  }
+
+  return { filter };
+};
+
 // GET /api/users   (admin only)
+//   ?search=ann&role=employee&status=active&page=1&limit=10
+// Without ?page or ?limit the full list is returned as a plain array, so older screens keep working.
 export const getUsers = async (req, res) => {
   try {
-    res.json(await User.find().sort({ createdAt: -1 }));
+    const { filter, error } = buildUserFilter(req.query);
+    if (error) return res.status(400).json({ message: error });
+
+    if (req.query.page === undefined && req.query.limit === undefined)
+      return res.json(await User.find(filter).sort({ createdAt: -1 }));
+
+    const paging = parsePagination(req.query);
+    if (paging.error) return res.status(400).json({ message: paging.error });
+
+    const [users, total] = await Promise.all([
+      User.find(filter).sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
+      User.countDocuments(filter),
+    ]);
+
+    res.json({ data: users, ...pageInfo(total, paging.page, paging.limit) });
   } catch (err) {
     handleError(err, res);
   }
 };
 
-// GET /api/users/employees   (admin & manager: view employee details for task assignment)
+// GET /api/users/employees   (admin & manager: active employees, for task assignment)
 export const getEmployeesList = async (req, res) => {
   try {
-    res.json(await User.find({ role: "employee" }).sort({ createdAt: -1 }));
+    res.json(await User.find({ role: "employee", isActive: { $ne: false } }).sort({ createdAt: -1 }));
+  } catch (err) {
+    handleError(err, res);
+  }
+};
+
+// GET /api/users/managers   (admin & manager: active managers and admins, for project assignment)
+export const getManagersList = async (req, res) => {
+  try {
+    res.json(
+      await User.find({
+        role: { $in: ["admin", "manager"] },
+        isActive: { $ne: false },
+      }).sort({ createdAt: -1 })
+    );
   } catch (err) {
     handleError(err, res);
   }
@@ -64,7 +125,7 @@ export const getUserById = async (req, res) => {
   }
 };
 
-// POST /api/users
+// POST /api/users   (admin only)
 export const createUser = async (req, res) => {
   try {
     const data = pickFields(req.body, isAdminRequest(req));
@@ -72,6 +133,16 @@ export const createUser = async (req, res) => {
       return res.status(400).json({ message: "All fields must be text" });
 
     const user = await User.create(data); // the model hashes the password
+    const otherAdmins = await getActiveAdminIds(req.userId);
+    await recordAndEmitActivity({
+      type: "user_created",
+      category: "admin",
+      message: `Created ${user.role} account for ${user.name}`,
+      performedBy: req.userId,
+      targetUser: user._id,
+      recipientIds: otherAdmins,
+      broadcastAdmins: true,
+    });
     res.status(201).json(user);
   } catch (err) {
     handleError(err, res);
@@ -99,6 +170,59 @@ export const updateUser = async (req, res) => {
 
     user.set(data);
     await user.save(); // validates, and re-hashes the password if it changed
+
+    if (isAdmin) {
+      const otherAdmins = await getActiveAdminIds(req.userId);
+      await recordAndEmitActivity({
+        type: "user_updated",
+        category: "admin",
+        message: `Updated user account for ${user.name}`,
+        performedBy: req.userId,
+        targetUser: user._id,
+        recipientIds: [...otherAdmins, user._id],
+        broadcastAdmins: true,
+      });
+    }
+
+    res.json(user);
+  } catch (err) {
+    handleError(err, res);
+  }
+};
+
+// PUT /api/users/:id/status   body: { "isActive": true | false }   (admin only)
+// Deactivated users cannot log in, and their open sessions stop working.
+export const setUserStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!isValidId(id)) return res.status(400).json({ message: "Invalid user ID" });
+
+    const { isActive } = req.body ?? {};
+    if (typeof isActive !== "boolean")
+      return res.status(400).json({ message: "isActive must be true or false" });
+
+    // An admin who deactivates their own account would lock themselves out
+    if (String(req.userId) === id && isActive === false)
+      return res.status(400).json({ message: "You cannot deactivate your own account" });
+
+    const user = await User.findByIdAndUpdate(id, { isActive }, { new: true });
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    if (!isActive) {
+      await disconnectUserSockets(user._id);
+    }
+
+    const otherAdmins = await getActiveAdminIds(req.userId);
+    await recordAndEmitActivity({
+      type: isActive ? "user_activated" : "user_deactivated",
+      category: "admin",
+      message: `${isActive ? "Activated" : "Deactivated"} account for ${user.name}`,
+      performedBy: req.userId,
+      targetUser: user._id,
+      recipientIds: otherAdmins,
+      broadcastAdmins: true,
+    });
+
     res.json(user);
   } catch (err) {
     handleError(err, res);

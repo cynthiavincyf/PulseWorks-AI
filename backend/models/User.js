@@ -32,6 +32,11 @@ const userSchema = new mongoose.Schema(
       enum: { values: ROLES, message: "Invalid role" },
       default: "employee",
     },
+    // false = the account is deactivated and cannot log in. Only an admin can change it.
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
     // Set only by the profile image upload API (not by PUT /api/users/:id)
     profileImage: {
       url: { type: String },

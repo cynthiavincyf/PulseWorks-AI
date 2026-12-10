@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-export const MIN_TEAM_MEMBERS = 2;
+export const MIN_TEAM_MEMBERS = 1;
 
 const teamSchema = new mongoose.Schema(
   {
@@ -18,12 +18,24 @@ const teamSchema = new mongoose.Schema(
       maxlength: [300, "Team description must be at most 300 characters"],
       default: "",
     },
+    leader: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
     members: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
       validate: [
         {
           validator: (list) => Array.isArray(list) && list.length >= MIN_TEAM_MEMBERS,
-          message: "A team must include at least two employees",
+          message: "A team must include at least one member",
+        },
+        {
+          validator: (list) => {
+            const ids = (list || []).map((id) => String(id));
+            return new Set(ids).size === ids.length;
+          },
+          message: "Duplicate team membership is not allowed",
         },
       ],
     },

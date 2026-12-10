@@ -1,0 +1,156 @@
+{
+  "info": {
+    "name": "PulseWorks AI - Task 15 (User, Team, Project & Task Management)",
+    "description": "End-to-end collection for User, Team, Project, Task, Dashboard, Cookie Auth, and RBAC verification.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "adminEmail", "value": "admin@pulseworks.dev" },
+    { "key": "adminPassword", "value": "Password123!" },
+    { "key": "managerEmail", "value": "manager@pulseworks.dev" },
+    { "key": "managerPassword", "value": "Password123!" },
+    { "key": "employeeEmail", "value": "employee@pulseworks.dev" },
+    { "key": "employeePassword", "value": "Password123!" },
+    { "key": "employeeId", "value": "" },
+    { "key": "managerId", "value": "" },
+    { "key": "teamId", "value": "" },
+    { "key": "projectId", "value": "" },
+    { "key": "taskId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Login as Admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"email\":\"{{adminEmail}}\",\"password\":\"{{adminPassword}}\"}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+        },
+        {
+          "name": "Logout",
+          "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" }
+        }
+      ]
+    },
+    {
+      "name": "2. User Management",
+      "item": [
+        {
+          "name": "List Users (Search, Filter, Pagination)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users?search=&role=&status=active&page=1&limit=10" }
+        },
+        {
+          "name": "Activate / Deactivate User",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"isActive\": false}" },
+            "url": "{{baseUrl}}/users/{{employeeId}}/status"
+          }
+        },
+        {
+          "name": "Reactivate User",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"isActive\": true}" },
+            "url": "{{baseUrl}}/users/{{employeeId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Team Management",
+      "item": [
+        {
+          "name": "Create Team with Leader",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Core Engineering\",\"description\":\"Main delivery squad\",\"leaderId\":\"{{managerId}}\",\"memberIds\":[\"{{managerId}}\",\"{{employeeId}}\"]}"
+            },
+            "url": "{{baseUrl}}/teams"
+          }
+        },
+        {
+          "name": "Add Duplicate Member (Expect 409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"userId\":\"{{employeeId}}\"}" },
+            "url": "{{baseUrl}}/teams/{{teamId}}/members"
+          }
+        },
+        {
+          "name": "Get Team Details",
+          "request": { "method": "GET", "url": "{{baseUrl}}/teams/{{teamId}}" }
+        },
+        {
+          "name": "Remove Team Member",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/teams/{{teamId}}/members/{{employeeId}}" }
+        }
+      ]
+    },
+    {
+      "name": "4. Project Management",
+      "item": [
+        {
+          "name": "Create Project",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Q4 Platform Upgrade\",\"description\":\"Upgrade core services\",\"startDate\":\"2026-12-01\",\"endDate\":\"2027-01-15\",\"status\":\"Active\",\"managerId\":\"{{managerId}}\",\"teamIds\":[\"{{teamId}}\"]}"
+            },
+            "url": "{{baseUrl}}/projects"
+          }
+        },
+        {
+          "name": "List Projects (Paginated)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/projects?status=Active&page=1&limit=6" }
+        },
+        {
+          "name": "Get Project Details & Progress",
+          "request": { "method": "GET", "url": "{{baseUrl}}/projects/{{projectId}}" }
+        }
+      ]
+    },
+    {
+      "name": "5. Task Management & Dashboard",
+      "item": [
+        {
+          "name": "Create Task Linked to Project",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Implement RBAC Tests\",\"description\":\"Verify all roles\",\"assignedTo\":[\"{{employeeId}}\"],\"project\":\"{{projectId}}\",\"priority\":\"High\",\"dueDate\":\"2026-12-20\",\"status\":\"In Review\"}"
+            },
+            "url": "{{baseUrl}}/tasks"
+          }
+        },
+        {
+          "name": "List Tasks (Search, Filters, Pagination)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/tasks?status=In%20Review&priority=High&page=1&limit=8" }
+        },
+        {
+          "name": "Get Role-Based Dashboard",
+          "request": { "method": "GET", "url": "{{baseUrl}}/dashboard" }
+        }
+      ]
+    }
+  ]
+}

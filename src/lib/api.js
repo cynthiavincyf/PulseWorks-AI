@@ -1,4 +1,5 @@
 import axios from "axios";
+import { disconnectSocket } from "@/lib/socket";
 
 const client = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
@@ -27,6 +28,7 @@ export async function api(path, options = {}) {
         localStorage.getItem("user") &&
         !window.location.pathname.startsWith("/login")
       ) {
+        disconnectSocket();
         localStorage.removeItem("user");
         window.location.assign("/login");
       }

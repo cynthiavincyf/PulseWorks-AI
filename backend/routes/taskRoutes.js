@@ -7,6 +7,7 @@ import {
   getTaskById,
   createTask,
   updateTask,
+  addTaskComment,
   deleteTask,
 } from "../controllers/taskController.js";
 
@@ -24,6 +25,7 @@ router.get("/", getTasks);
 router.get("/:id", getTaskById);
 router.post("/", authorizeRoles("admin", "manager"), createTask);
 router.put("/:id", updateTask);
+router.post("/:id/comments", checkId, addTaskComment);
 router.delete("/:id", authorizeRoles("admin"), deleteTask);
 
 // Task images (Cloudinary)

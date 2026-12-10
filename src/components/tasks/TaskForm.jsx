@@ -17,9 +17,9 @@ const priorities = [
   { value: "High", dot: "bg-[#7B1D20]" },
 ];
 
-const statuses = ["Pending", "In Progress", "Completed"];
+const statuses = ["Pending", "In Progress", "In Review", "Completed"];
 
-const progressByStatus = { Pending: 12, "In Progress": 55, Completed: 100 };
+const progressByStatus = { Pending: 12, "In Progress": 45, "In Review": 80, Completed: 100 };
 
 // Same limits as the backend (the backend checks them again)
 const MAX_IMAGES = 5;
@@ -91,7 +91,9 @@ export default function TaskForm({
   task,
   employees = [],
   teams = [],
+  projects = [],
   initialAssignees = [],
+  initialProjectId = "",
   onSubmit,
   onDone,
   onCancel,
@@ -102,6 +104,7 @@ export default function TaskForm({
   const [submitError, setSubmitError] = useState("");
   const [files, setFiles] = useState([]); // images picked for a new task
   const [imageError, setImageError] = useState("");
+  const [projectId, setProjectId] = useState(task?.projectId || initialProjectId || "");
   const [teamMode, setTeamMode] = useState(task?.teamId ? "existing" : "none");
   const [selectedTeamId, setSelectedTeamId] = useState(task?.teamId ?? "");
   const [newTeamName, setNewTeamName] = useState("");
@@ -214,7 +217,7 @@ export default function TaskForm({
       await onSubmit({
         title: data.taskTitle,
         description: data.description,
-        ...(canChangeAssignment ? { assignedTo: data.assignedTo } : {}),
+        ...(canChangeAssignment ? { assignedTo: data.assignedTo, project: projectId || null } : {}),
         ...teamPayload,
         priority: data.priority,
         dueDate: data.dueDate,
@@ -420,6 +423,25 @@ export default function TaskForm({
             )}
             {errors.assignedTo && <p className={errorClass}>{errors.assignedTo.message}</p>}
 
+            {canChangeAssignment && (
+              <div className="mt-3 space-y-2">
+                <Label htmlFor="taskProject" className={labelClass}>Project (optional)</Label>
+                <select
+                  id="taskProject"
+                  value={projectId}
+                  onChange={(e) => setProjectId(e.target.value)}
+                  className="h-11 w-full rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] px-3 text-sm text-[#292323]"
+                >
+                  <option value="">No project linked</option>
+                  {projects.map((p) => (
+                    <option key={p._id} value={p._id}>
+                      {p.name} ({p.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Team assignment unlocked when 2+ employees share the task */}
             {canAssignTeam ? (
               <div className="mt-3 space-y-3 rounded-xl border border-[#E5DDD5] bg-[#FAF7F4] p-4">
@@ -527,12 +549,12 @@ export default function TaskForm({
         {/* 06 TASK STATUS */}
         <div className="space-y-3 sm:col-span-2">
           <Label className={labelClass}>06 / Task status</Label>
-          <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-[#E5DDD5] bg-[#FAF7F4]">
+          <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#E5DDD5] bg-[#FAF7F4] sm:grid-cols-4">
             {statuses.map((s) => (
               <label key={s} className="relative">
                 <input type="radio" value={s} className="peer sr-only" {...register("taskStatus")} />
-                <span className="flex h-11 cursor-pointer items-center justify-center gap-2 border-r border-[#E5DDD5] px-2 text-center text-xs text-[#443532] transition last:border-r-0 hover:bg-[#F0EBE5] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-[#E8C8B9] sm:text-sm">
-                  {values.taskStatus === s && <Check size={14} />}
+                <span className="flex h-11 cursor-pointer items-center justify-center gap-1.5 border-b border-r border-[#E5DDD5] px-2 text-center text-xs text-[#443532] transition hover:bg-[#F0EBE5] peer-checked:bg-[#7B1D20] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-inset peer-focus-visible:ring-[#E8C8B9] sm:border-b-0 sm:text-xs">
+                  {values.taskStatus === s && <Check size={13} />}
                   {s}
                 </span>
               </label>

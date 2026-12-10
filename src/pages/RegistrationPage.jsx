@@ -50,7 +50,7 @@ export default function RegisterPage() {
       });
       localStorage.removeItem("token");
       localStorage.setItem("user", JSON.stringify(data.user));
-      navigate("/tasks");
+      navigate("/dashboard");
     } catch (err) {
       setError(err.message);
     } finally {
