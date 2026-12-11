@@ -19,6 +19,8 @@ If you are developing a production application, we recommend using TypeScript wi
 
 The GitHub Actions workflow runs the backend Jest/Supertest suite against a MongoDB service, builds the frontend, runs `npm audit` and Snyk across both npm projects, then triggers deployments after successful pushes to `main`.
 
+The application and CI use Node.js 22 or newer, as required by the backend AI SDK.
+
 Configure these GitHub repository secrets:
 
 - `SNYK_TOKEN` — API token from Snyk. Security scanning is a required CI gate.
