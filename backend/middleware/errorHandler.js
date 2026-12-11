@@ -36,6 +36,11 @@ export const errorHandler = (err, req, res, next) => {
     return res.status(413).json({ message: "Request body is too large" });
   }
 
+  if (err.status === 403 && err.message?.includes("not allowed by CORS")) {
+    logger.warn("CORS origin rejected", { url: req.originalUrl });
+    return res.status(403).json({ message: "Origin is not allowed" });
+  }
+
   // Anything else: log it for the developer, hide details from the client
   logger.error("Unhandled error", { message: err.message, stack: err.stack, url: req.originalUrl });
   res.status(500).json({ message: "Internal server error" });

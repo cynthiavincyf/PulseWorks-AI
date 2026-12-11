@@ -5,11 +5,6 @@ import winston from "winston";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const logsDir = path.resolve(__dirname, "..", "logs");
-
-if (!fs.existsSync(logsDir)) {
-  fs.mkdirSync(logsDir, { recursive: true });
-}
-
 const isTest = process.env.NODE_ENV === "test";
 const isProd = process.env.NODE_ENV === "production";
 
@@ -32,24 +27,31 @@ const logger = winston.createLogger({
   level: process.env.LOG_LEVEL || (isProd ? "info" : "debug"),
   defaultMeta: { service: "pulseworks-backend" },
   silent: isTest,
-  transports: [
+  transports: [new winston.transports.Console({ format: isProd ? fileFormat : consoleFormat })],
+});
+
+if (!isProd && !isTest) {
+  if (!fs.existsSync(logsDir)) {
+    fs.mkdirSync(logsDir, { recursive: true });
+  }
+
+  logger.add(
     new winston.transports.File({
       filename: path.join(logsDir, "error.log"),
       level: "error",
       maxsize: 5 * 1024 * 1024,
       maxFiles: 3,
       format: fileFormat,
-    }),
+    })
+  );
+  logger.add(
     new winston.transports.File({
       filename: path.join(logsDir, "combined.log"),
       maxsize: 5 * 1024 * 1024,
       maxFiles: 5,
       format: fileFormat,
-    }),
-    new winston.transports.Console({
-      format: isProd ? fileFormat : consoleFormat,
-    }),
-  ],
-});
+    })
+  );
+}
 
 export default logger;

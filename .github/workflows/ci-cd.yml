@@ -11,6 +11,16 @@ jobs:
   backend-tests:
     name: Backend Jest & Supertest
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -32,10 +42,11 @@ jobs:
         env:
           NODE_ENV: test
           JWT_SECRET: ci_test_jwt_secret_key_for_github_actions
+          TEST_MONGO_URI: mongodb://127.0.0.1:27017/pulseworks_test
         run: npm test
 
   frontend-build:
-    name: Frontend Build & Lint Check
+    name: Frontend Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -53,7 +64,7 @@ jobs:
 
       - name: Build React application
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL || 'http://localhost:5000/api' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://api.example.invalid/api' }}
         run: npm run build
 
   snyk-security:
@@ -74,26 +85,27 @@ jobs:
           npm ci
           cd backend && npm ci
 
-      - name: Run Snyk security scan (Frontend)
-        if: ${{ secrets.SNYK_TOKEN != '' }}
-        uses: snyk/actions/node@master
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: Audit backend dependencies
+        run: npm audit --prefix backend --audit-level=moderate
+
+      - name: Require Snyk token
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        with:
-          args: --severity-threshold=high
-
-      - name: Run Snyk security scan (Backend)
-        if: ${{ secrets.SNYK_TOKEN != '' }}
-        uses: snyk/actions/node@master
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-        with:
-          args: --file=backend/package.json --severity-threshold=high
-
-      - name: Run npm audit fallback
         run: |
-          npm audit --audit-level=high || true
-          cd backend && npm audit --audit-level=high || true
+          if [ -z "$SNYK_TOKEN" ]; then
+            echo "::error::Configure the SNYK_TOKEN repository secret to run security scans."
+            exit 1
+          fi
+
+      - name: Run Snyk security scan
+        uses: snyk/actions/node@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --all-projects --severity-threshold=high
 
   deploy:
     name: Deploy to Render & Vercel
@@ -105,9 +117,21 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Trigger Render backend deploy hook
-        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
-        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Configure the RENDER_DEPLOY_HOOK_URL repository secret."
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL"
 
       - name: Trigger Vercel frontend deploy hook
-        if: ${{ secrets.VERCEL_DEPLOY_HOOK_URL != '' }}
-        run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK_URL }}"
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Configure the VERCEL_DEPLOY_HOOK_URL repository secret."
+            exit 1
+          fi
+          curl --fail --silent --show-error --request POST "$VERCEL_DEPLOY_HOOK_URL"

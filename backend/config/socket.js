@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import Team from "../models/Team.js";
 import User from "../models/User.js";
 import { cookieName, jwtSecret } from "./authConfig.js";
+import { getAllowedOrigins } from "./allowedOrigins.js";
 
 let ioInstance = null;
 
@@ -26,10 +27,7 @@ function parseCookies(cookieHeader = "") {
 }
 
 export function initSocket(httpServer) {
-  const authorizedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-    .split(",")
-    .map((u) => u.trim().replace(/\/$/, ""))
-    .filter(Boolean);
+  const authorizedOrigins = getAllowedOrigins();
 
   ioInstance = new Server(httpServer, {
     cors: {
